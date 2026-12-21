@@ -1,0 +1,34 @@
+name: Windows checks
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build tests -c Release -warnaserror
+      - run: dotnet run --project tests -c Release --no-build -- --unit
+      - run: python -m compileall -q speech agents
+      - run: python tests/motion_photo.py
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci --prefix prototype
+      - run: ./desktop/build.ps1
+      - run: node prototype/node_modules/playwright-core/cli.js install chromium --only-shell
+      - run: node desktop/check-ui.cjs
+      - run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --locked --all-targets --all-features --release -- -D warnings
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --release --locked
+      - run: dotnet build desktop/check -c Release -warnaserror

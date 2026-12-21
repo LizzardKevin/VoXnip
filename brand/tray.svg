@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="VoXnip 截语">
+<title>VoXnip 截语</title>
+<g transform="translate(0 0) scale(0.16)">
+<g transform="rotate(0 50 50)">
+<path fill="none" stroke="#FF8159" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M9.375 28V15Q9.375 9.375 15 9.375H28"/>
+</g>
+<g transform="rotate(180 50 50)">
+<path fill="none" stroke="#FF8159" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M9.375 28V15Q9.375 9.375 15 9.375H28"/>
+</g>
+<rect x="43.5" y="33.0" width="13" height="34" rx="6.5" fill="#FFF5EB" opacity="1"/>
+<g transform="rotate(0 50 50)">
+<rect x="2.875" y="64.5" width="13" height="27" rx="6.5" fill="#FFF5EB" opacity="1"/>
+<rect x="22.5" y="55.0" width="13" height="18" rx="6.5" fill="#FFF5EB" opacity="1"/>
+<rect x="22.5" y="25.0" width="13" height="18" rx="6.5" fill="#FFF5EB" opacity="1"/>
+</g>
+<g transform="rotate(180 50 50)">
+<rect x="2.875" y="64.5" width="13" height="27" rx="6.5" fill="#FFF5EB" opacity="1"/>
+<rect x="22.5" y="55.0" width="13" height="18" rx="6.5" fill="#FFF5EB" opacity="1"/>
+<rect x="22.5" y="25.0" width="13" height="18" rx="6.5" fill="#FFF5EB" opacity="1"/>
+</g>
+</g>
+</svg>

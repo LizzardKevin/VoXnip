@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>松野徒步 · 云海日出线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fffdf6;color:#153d39;font:36px "Microsoft YaHei UI",sans-serif;width:1080px;height:1440px;overflow:hidden}
+header{position:relative;height:622px;color:#183a34;overflow:hidden}
+canvas,#notes{position:absolute;inset:0}
+.brand,h1,.place,.more{position:absolute;left:68px;margin:0}
+.brand{top:51px;display:flex;align-items:center;gap:15px;font-weight:700;font-size:35px;letter-spacing:3px}
+.more{top:47px;left:auto;right:64px;border:2px solid #183a3450;border-radius:40px;width:106px;text-align:center;height:62px;display:grid;place-items:center}
+h1{top:149px;font-weight:800;font-size:96px;letter-spacing:-3px}
+.place{top:292px;font-size:35px;letter-spacing:3px;font-weight:600}
+.stats{margin:0 68px;display:flex;height:200px;align-items:center;justify-content:space-between;border-bottom:2px solid #dedfd3}
+.stat{display:grid;gap:11px;line-height:1.2}
+small{font-size:32px;color:#62726b;letter-spacing:1px}
+strong{font:700 52px Arial,"Microsoft YaHei UI",sans-serif;letter-spacing:-1px}
+em{font:normal 30px Arial,sans-serif;margin-left:9px}
+.sep{width:2px;height:74px;background:#dedfd3}
+.info{margin:0 68px;display:flex;height:306px;flex-direction:column;padding-top:39px;gap:34px}
+.row{display:flex;align-items:center;gap:21px;height:72px;font-weight:700;font-size:43px;letter-spacing:1px}
+.row svg{stroke:#427467;fill:none;width:48px;height:48px;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.row small{width:173px;font-weight:400}
+.row strong{font-size:61px}
+button{position:absolute;left:68px;right:68px;bottom:78px;height:144px;background:#006a52;color:#fff;border:0;border-radius:35px;font:700 48px "Microsoft YaHei UI";letter-spacing:6px}
+button svg{vertical-align:middle;position:absolute;right:49px;top:46px}
+#notes{color:#df381d;pointer-events:none}
+#notes path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:currentColor;stroke-width:11}
+#notes text{font:700 55px "Microsoft YaHei UI";fill:currentColor;stroke:#fffdf6;stroke-width:6;paint-order:stroke}
+</style>
+<header>
+<canvas width="1080" height="622"></canvas>
+<div class="brand"><svg width="70" height="53" viewBox="0 0 70 53"><path d="M1 47L24 6L37 29L48 11L69 47H51L48 41L44 47H29L23 35L17 47Z" fill="currentColor"/></svg>松野徒步</div>
+<div class="more"><svg width="55" height="16"><g fill="currentColor"><circle cx="6" cy="8" r="5"/><circle cx="27" cy="8" r="5"/><circle cx="48" cy="8" r="5"/></g></svg></div>
+<h1>云海日出线</h1>
+<div class="place">周末轻徒步　/　北山环线</div>
+</header>
+<section class="stats">
+<div class="stat"><small>全程距离</small><strong>6.8<em>km</em></strong></div><div class="sep"></div>
+<div class="stat"><small>累计爬升</small><strong>320<em>m</em></strong></div><div class="sep"></div>
+<div class="stat"><small>预计用时</small><strong>3.5<em>h</em></strong></div>
+</section>
+<section class="info">
+<div class="row"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6V12L16 14"/></svg><small>出发时间</small><strong>06:30</strong></div>
+<div class="row"><svg viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><small>集合地点</small>北山公园南门</div>
+</section>
+<button>报名同行<svg width="60" height="52" viewBox="0 0 60 52"><path d="M4 26H53M32 5L53 26L32 47" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></button>
+<svg id="notes" width="1080" height="1440" viewBox="0 0 1080 1440">
+<path data-t="120 752" d="M488 849 C432 821 279 844 292 906 C302 961 483 976 519 917 C557 853 448 825 346 845"/>
+<path data-t="690 1010" d="M676 876 Q597 855 538 882 M573 852 L537 882 L583 893"/>
+<text data-t="940 1190" x="702" y="911" transform="rotate(-4 702 911)">改到 07:00</text>
+<text data-t="1570 1860" x="108" y="1164" transform="rotate(-4 108 1164)">换成蓝色</text>
+<g style="filter:drop-shadow(0px 2px 1.2px #fffdf6)">
+<path data-t="1800 2370" d="M362 1133 Q657 1063 766 1267"/>
+<path data-t="2320 2540" d="M698 1240 L768 1270 L775 1198"/>
+</g></svg>
+<script>
+const ctx=document.querySelector('canvas').getContext('2d')
+let seed=3721
+const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+function paint(d,c){ctx.fillStyle=c;ctx.fill(new Path2D(d))}
+function gradient(y,h,a,b){const g=ctx.createLinearGradient(0,y,0,h);g.addColorStop(0,a);g.addColorStop(1,b);return g}
+ctx.fillStyle=gradient(0,435,'#f4e8c6','#ffd191');ctx.fillRect(0,0,1080,622)
+ctx.beginPath();ctx.arc(797,253,122,0,Math.PI*2);ctx.fillStyle='#ff874a';ctx.fill()
+for(let i=0;i<14;i++){
+ const x=rnd()*980,y=180+rnd()*155
+ ctx.fillStyle='#fff5c930';ctx.fillRect(x,y,rnd()*270,1+rnd()*5)
+}
+function ridge(values,fill,noise,trees=0){
+ const step=1080/(values.length-1)
+ let path='M0 630'
+ for(let x=0;x<1080;x+=2){
+ const k=Math.floor(x/step),y=values[k]+(values[k+1]-values[k])*(x/step-k)+noise*(.48*Math.sin(x/27)+.22*Math.cos(x/6)+.57*rnd())
+ path+='L'+x+' '+y
+ if(trees && rnd()<.35)pine(x,y+9,trees*(.25+.75*rnd()),fill)
+ }
+ paint(path+'L1080 630Z',fill)
+}
+function pine(x,y,h,c){
+ ctx.save();ctx.translate(x,y);ctx.scale(h/100,h/100)
+ paint('M0 -100L9 -75L6 -77L14 -59L9 -61L20 -40L13 -44L23 -23L3 -26L2 2H-2L-3 -25L-23 -21L-13 -44L-19 -41L-9 -63L-14 -59L-6 -78L-9 -76Z',c)
+ ctx.restore()
+}
+ridge([391,380,416,433,398,374,388,332,309,252,297,250,200],gradient(220,452,'#bd8064','#ffcf92'),11)
+ridge([392,433,397,421,431,394,349,372,311,346,320,286,324],gradient(253,465,'#6c8277','#dad6ad'),13)
+ridge([358,390,423,419,441,476,417,409,370,342,386,333,286],gradient(310,533,'#41756e','#a6bc9c'),8)
+ridge([440,427,456,489,519,506,467,432,424,394,359,352],gradient(360,581,'#25645e','#739585'),7,18)
+ridge([405,456,480,486,514,540,561,528,497,452,403],'#204f49',6,31)
+ridge([501,513,535,556,561,550,518,492,496,488,466],'#427a57',3)
+paint('M602 509Q897 491 756 526Q542 564 625 577Q880 591 888 623H616Q594 609 490 589Q380 554 680 528Q834 499 602 509','#ffbe67')
+ridge([520,534,565,567,579,603,639,650,650,650,650,605,560,551,526],'#0e3c39',6,44)
+for (const [x,y,h] of [[12,606,214],[82,604,157],[147,606,89],[178,642,156],[1032,583,251],[951,593,179],[880,592,97],[1084,560,150]])pine(x,y,h,'#0c3636')
+for(const [x,y,k] of [[625,187,1],[677,154,.68],[611,139,.55]]){
+ ctx.save();ctx.translate(x,y);ctx.scale(k,k);paint('M-24 -8Q-8 -10 0 0Q9 -14 25 -12Q7 -6 1 6Q-10 -4 -24 -8','#203f38');ctx.restore()
+}
+const grain=ctx.getImageData(0,0,1080,622)
+for(let p=0;p<grain.data.length;p+=4){const delta=(rnd()-.5)*10;for(let j=0;j<3;j++)grain.data[p+j]+=delta}
+ctx.putImageData(grain,0,0)
+window.seek=ms=>{
+ for(const node of document.querySelectorAll('[data-t]')){
+ const [a,b]=node.dataset.t.split(' ').map(Number)
+ const t=Math.min(1,Math.max(0,(ms-a)/(b-a)))
+ if(node.tagName==='path'){
+ const n=node.getTotalLength();node.style.strokeDasharray=n; node.style.strokeDashoffset=n*(1-t);node.style.opacity=t>0?1:0
+ }else node.style.opacity=Math.min(1,t*1.6)
+ }
+}
+seek(3000)
+</script></html>

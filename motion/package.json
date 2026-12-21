@@ -1,0 +1,7 @@
+{
+  "name": "voxnip-motion-photo-fixture",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}

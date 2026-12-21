@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>截语 · 截图原型 __MODE__</title>
+<!--license-->
+<style>/*styles*/</style>
+<body data-mode="__MODE__">
+<svg style="position:absolute;pointer-events:none" width="0" height="0" aria-hidden="true"><defs><linearGradient id="tool-split" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24"><stop offset="58%" stop-color="var(--text)"/><stop offset="58%" stop-color="var(--accent)"/></linearGradient></defs></svg>
+<main aria-label="截图与标注">
+  <canvas id="screen" aria-label="截图画布"></canvas>
+  <div id="selection"><span id="measure"></span></div>
+  <textarea id="typing" aria-label="输入标注文字" placeholder="输入文字" hidden></textarea>
+</main>
+<header id="top">
+  <button class="brand" data-act="tray" aria-label="托盘菜单" data-tip="托盘菜单"><!--brand--><svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 6L8 11L13 6" stroke="currentColor" stroke-width="1.8"/></svg></button>
+  <nav id="variants" aria-label="切换设计方案"></nav>
+  <div id="actions"></div>
+</header>
+<section id="stage" aria-label="截图控件">
+  <div id="rail" class="surface" role="toolbar" aria-label="标注工具"></div>
+  <div id="bar" class="surface" role="toolbar" aria-label="截图工具栏"></div>
+  <div id="properties" class="surface" aria-label="工具选项"></div>
+</section>
+<div id="fly" class="surface" hidden></div>
+<div id="hint"></div>
+<aside id="pin" hidden></aside>
+<div id="shade" hidden><section id="prefs" class="surface" role="dialog" aria-modal="true" aria-label="设置中心"></section></div>
+<aside id="notice" role="status" hidden></aside>
+<div id="tip" role="tooltip" hidden></div>
+<input type="file" accept="image/png,image/jpeg,image/webp,image/bmp" id="file" hidden>
+<input type="color" id="custom" hidden>
+<img hidden id="mountain" alt="" src="data:image/png;base64,__IMAGE__">
+<script>
+'use strict';
+/*scripts*/
+</script>
+</body></html>
