@@ -154,6 +154,31 @@ internal sealed class Lab : Form
 
     enum Mode { Escape, RightCancel, Enter, ToolbarCopy, DoubleSelection, DoubleBlank }
 
+    async Task CheckRepeatedActivation(Rectangle screen)
+    {
+        Point p = Pattern.Target(screen).Location;
+        var count = shown;
+        var old = original;
+        var keys = RegisteredKeys();
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            Press(Handle, keys);
+            await Until(() => IsOverlay(WindowFromPoint(p)) && shown == count + attempt,
+                "上一次取消后未能立即开始下一次截图");
+            var overlay = WindowFromPoint(p);
+            // A second trigger over the active selection must never enqueue another frame.
+            Press(overlay, keys);
+            Press(overlay, Keys.Escape);
+            await Until(() => WindowFromPoint(p) == Handle && GetForegroundWindow() == Handle,
+                "连续唤起后未能取消截图");
+            Require(clipboard.Unchanged, "连续取消改动了剪贴板");
+        }
+        await Task.Delay(220);
+        Require(shown == count + 3 && WindowFromPoint(p) == Handle && clipboard.Unchanged && original == old,
+            "连续取消后仍有旧选区或剪贴板写入");
+        Console.WriteLine("PASS 连续三次唤起、重复触发和取消，旧画面未重新出现");
+    }
+
     async Task Exercise(string shortcut, Mode mode, Rectangle screen)
     {
         var target = Pattern.Target(screen);
@@ -310,6 +335,21 @@ internal sealed class Lab : Form
             Require(red - blue > 40, "玻璃未随下方窗口变色，请检查系统透明效果和原生背景图层");
             Console.WriteLine("PASS 玻璃随下方测试窗口实时变色");
         }
+        // Exercise the same capture entry as both tray commands while settings is visible.
+        using var request = StartApp("--capture");
+        var target = Pattern.Target(Screen.PrimaryScreen!.Bounds);
+        var start = target.Location;
+        var end = new Point(target.Right, target.Bottom);
+        await Until(() => request.HasExited && IsOverlay(WindowFromPoint(start)), "未从设置切换至截图");
+        var overlay = WindowFromPoint(start);
+        await Task.Delay(200);
+        Pointer(overlay, start, end, Input.Mouse(2), Input.Move(end,pattern.Desktop), Input.Mouse(4));
+        await Until(() => pattern.Visible(Rectangle.Inflate(target, -8, -8)), "截图中仍残留设置窗口");
+        Press(overlay, Keys.Escape);
+        await Until(() => WindowFromPoint(start) == Handle && GetForegroundWindow() == Handle,
+            "从设置进入截图并取消后未回到原窗口");
+        Require(clipboard.Unchanged, "取消从设置发起的截图后，剪贴板已改变");
+        Console.WriteLine("PASS 托盘和设置共用的截图入口会先收起设置，取消保留剪贴板");
     }
 
     async Task RunApp(bool registerFirst)
@@ -344,6 +384,7 @@ internal sealed class Lab : Form
                 await Exercise(MouseBack, Mode.Escape, primary);
                 await Exercise("Win+Shift+S", Mode.Escape, primary);
                 await Exercise("Print Screen", Mode.Escape, primary);
+                if (registered != null) await CheckRepeatedActivation(primary);
                 foreach (var screen in pattern.Screens)
                     await Exercise("Win+Shift+S", Mode.Enter, screen);
                 await Exercise(registered ?? "Win+Shift+S", Mode.DoubleSelection, primary);

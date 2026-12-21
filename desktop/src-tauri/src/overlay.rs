@@ -22,6 +22,7 @@ pub struct Options {
     pub shade: u8,
     pub edge: i32,
     pub measure: bool,
+    pub roomy: bool,
     pub dark: bool,
     pub lang: String,
 }
@@ -304,7 +305,7 @@ unsafe fn run(
                     // cannot turn into a tiny replacement selection.
                     let preview = match bounds.drag(anchor, p) {
                         Some(a) if a.width >= drag_threshold.0 || a.height >= drag_threshold.1 => {
-                            Some((a, Layout::at(desktop, a, p, released)?))
+                            Some((a, Layout::at(desktop, a, p, released, options.roomy)?))
                         }
                         _ => None,
                     };
@@ -340,6 +341,7 @@ mod tests {
                     shade: 56,
                     edge: 2,
                     measure: true,
+                    roomy: false,
                     dark: true,
                     lang: "zh".into(),
                 };
@@ -348,7 +350,10 @@ mod tests {
                     s.double_click(outside, desktop, &options),
                     full_double.then_some(desktop)
                 );
-                s.drag(Some((crop, Layout::place(desktop, crop, 96, true))), true);
+                s.drag(
+                    Some((crop, Layout::place(desktop, crop, 96, true, false))),
+                    true,
+                );
                 assert_eq!(
                     s.double_click(inside, desktop, &options),
                     double_copy.then_some(crop)
@@ -362,12 +367,12 @@ mod tests {
     fn returning_to_anchor_restores_original_crop_and_toolbar() {
         let desktop = Area::new(0, 0, 1920, 1080);
         let crop = Area::new(40, 80, 640, 480);
-        let layout = Layout::place(desktop, crop, 144, true);
+        let layout = Layout::place(desktop, crop, 144, true, false);
         let mut s = Selection::default();
         s.drag(Some((crop, layout)), true);
         s.anchor = Some(Point(0, 0));
         s.drag(
-            Some((desktop, Layout::place(desktop, desktop, 144, false))),
+            Some((desktop, Layout::place(desktop, desktop, 144, false, false))),
             false,
         );
         assert_eq!(s.visible().unwrap().0, desktop);

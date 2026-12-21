@@ -113,6 +113,7 @@ impl Layout {
         area: Area,
         pointer: Point,
         released: bool,
+        roomy: bool,
     ) -> Result<Self, String> {
         let monitor = MonitorFromPoint(
             POINT {
@@ -139,14 +140,18 @@ impl Layout {
         if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut y) < 0 {
             return Err("无法读取当前显示器的缩放比例。".into());
         }
-        Ok(Self::place(screen, area, dpi as i32, released))
+        Ok(Self::place(screen, area, dpi as i32, released, roomy))
     }
 
-    pub(super) fn place(screen: Area, area: Area, dpi: i32, show_bar: bool) -> Self {
+    pub(super) fn place(screen: Area, area: Area, dpi: i32, show_bar: bool, roomy: bool) -> Self {
         let px = |n: i32| (n * dpi + 48) / 96;
         let gap = px(8);
         let safe = screen.inset(gap);
-        let (w, h) = (px(148), px(50));
+        let (w, h) = if roomy {
+            (px(178), px(62))
+        } else {
+            (px(148), px(50))
+        };
         let y = if area.bottom() + gap + h <= safe.bottom() {
             area.bottom() + gap
         } else if area.y - gap - h >= safe.y {
@@ -155,7 +160,7 @@ impl Layout {
             area.bottom() - gap - h
         };
         let bar = safe.fit(area.right() - w, y, w, h);
-        let inner = bar.inset(px(6));
+        let inner = bar.inset(px(if roomy { 8 } else { 6 }));
         let cancel = Area::new(inner.x, inner.y, inner.height, inner.height);
         let split = cancel.right() + px(4);
         let copy = Area::new(split, inner.y, inner.right() - split, inner.height);
@@ -233,6 +238,22 @@ mod tests {
     }
 
     #[test]
+    fn roomy_only_enlarges_the_toolbar() {
+        let screen = Area::new(0, 0, 1920, 1080);
+        let crop = Area::new(0, 100, 380, 320);
+        for dpi in [96, 120, 144, 192] {
+            let compact = Layout::place(screen, crop, dpi, true, false);
+            let roomy = Layout::place(screen, crop, dpi, true, true);
+            assert!(
+                roomy.copy.width > compact.copy.width
+                    && roomy.cancel.height > compact.cancel.height
+            );
+            assert_eq!(roomy.measure, compact.measure);
+            assert_eq!(roomy.px(2), compact.px(2));
+        }
+    }
+
+    #[test]
     fn full_height_and_edge_placement_stays_on_release_monitor() {
         for dpi in [96, 120, 144, 192] {
             let right = Area::new(1920, 350, 2560, 1440);
@@ -243,19 +264,21 @@ mod tests {
                 Area::new(1920, 351, 20, 15),
                 Area::new(1920, 457, 132, 128),
             ] {
-                let l = Layout::place(right, area, dpi, true);
-                for r in [l.bar, l.measure, l.copy, l.cancel] {
-                    assert!(right.contains(Point(r.x, r.y)));
-                    assert!(right.contains(Point(r.right() - 1, r.bottom() - 1)));
+                for roomy in [false, true] {
+                    let l = Layout::place(right, area, dpi, true, roomy);
+                    for r in [l.bar, l.measure, l.copy, l.cancel] {
+                        assert!(right.contains(Point(r.x, r.y)));
+                        assert!(right.contains(Point(r.right() - 1, r.bottom() - 1)));
+                    }
+                    assert_eq!(l.hit(Point(l.cancel.x, l.cancel.y)), Some(Action::Cancel));
+                    assert_eq!(l.hit(Point(l.copy.x, l.copy.y)), Some(Action::Copy));
+                    assert!(
+                        l.measure.bottom() <= l.bar.y
+                            || l.measure.y >= l.bar.bottom()
+                            || l.measure.right() <= l.bar.x
+                            || l.measure.x >= l.bar.right()
+                    );
                 }
-                assert_eq!(l.hit(Point(l.cancel.x, l.cancel.y)), Some(Action::Cancel));
-                assert_eq!(l.hit(Point(l.copy.x, l.copy.y)), Some(Action::Copy));
-                assert!(
-                    l.measure.bottom() <= l.bar.y
-                        || l.measure.y >= l.bar.bottom()
-                        || l.measure.right() <= l.bar.x
-                        || l.measure.x >= l.bar.right()
-                );
             }
         }
     }

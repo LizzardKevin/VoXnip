@@ -23,6 +23,13 @@ internal sealed class TestClipboard(nint window) : IDisposable
     // OLE generates these process-specific transport records. Copying their
     // bytes to a new clipboard owner would expose stale object references.
     readonly uint[] oleMetadata = [RegisterClipboardFormat("DataObject"), RegisterClipboardFormat("Ole Private Data")];
+    // A Chromium text copy also contains its HTML representation and source
+    // annotations. Preserve those blocks byte-for-byte along with Unicode text.
+    readonly uint[] browserText = [
+        RegisterClipboardFormat("HTML Format"),
+        RegisterClipboardFormat("Chromium internal source RFH token"),
+        RegisterClipboardFormat("Chromium internal source URL")
+    ];
     static readonly string[] ImageFormats = [
         "application/x-capturer-status", "WeChatScreenshotFormat", "image/png", "image/bmp",
         "image/jpeg", "image/jpg", "image/pbm", "image/pgm", "image/ppm", "image/webp", "image/xbm", "image/xpm"
@@ -92,10 +99,10 @@ internal sealed class TestClipboard(nint window) : IDisposable
     public Task Snapshot() => Locked(() =>
     {
         var images = ImageFormats.Select(RegisterClipboardFormat).ToHashSet();
-        Require(!privacy.Contains(0u) && !images.Contains(0), "无法注册剪贴板格式");
+        Require(!privacy.Contains(0u) && !images.Contains(0) && !browserText.Contains(0u), "无法注册剪贴板格式");
         var formats = Formats().Except(oleMetadata).ToList();
         var text = formats.Contains(UnicodeText) &&
-            formats.All(f => f is 1 or 7 or UnicodeText or 16 || privacy.Contains(f));
+            formats.All(f => f is 1 or 7 or UnicodeText or 16 || privacy.Contains(f) || browserText.Contains(f));
         var image = (formats.Contains(Dib) || formats.Contains(DibV5)) &&
             formats.All(f => f is Bitmap or Dib or DibV5 || images.Contains(f) || privacy.Contains(f));
         // CF_BITMAP is a GDI handle. Windows recreates it from the original DIB bytes.

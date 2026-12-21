@@ -29,6 +29,7 @@ struct Desktop {
     keys: Mutex<Option<Shortcuts>>,
     trigger: SyncSender<()>,
     opening: AtomicBool,
+    capture_on_close: AtomicBool,
 }
 
 fn labels(lang: &str) -> [&'static str; 3] {
@@ -108,19 +109,38 @@ fn route(app: &AppHandle, cmd: &str) {
         "--quit" => app.exit(0),
         "--background" => (),
         "--capture" => {
-            if let Some(d) = app.try_state::<Desktop>() {
-                let _ = d.trigger.try_send(());
+            if let Err(e) = capture_from_app(app) {
+                system::report(&e);
             }
         }
         _ => open_settings(app),
     }
 }
 
+// Both tray actions and the Settings button must leave the screen before DwmFlush.
+fn capture_from_app(app: &AppHandle) -> Result<(), String> {
+    let Some(d) = app.try_state::<Desktop>() else {
+        return Ok(());
+    };
+    if let Some(settings) = app.get_webview_window("settings") {
+        // Tauri queues destruction. Starting a capture here can freeze the last
+        // composited frame of Settings, even after hide() has returned.
+        d.capture_on_close.store(true, Ordering::Release);
+        if let Err(e) = system::hide_for_capture(&settings) {
+            d.capture_on_close.store(false, Ordering::Release);
+            return Err(e);
+        }
+    } else {
+        let _ = d.trigger.try_send(());
+    }
+    Ok(())
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Initial {
     settings: Config,
-    defaults: Config,
+    default_shortcut: String,
     system_language: &'static str,
     startup: &'static str,
 }
@@ -128,7 +148,7 @@ struct Initial {
 fn preferences(d: State<'_, Desktop>) -> Initial {
     Initial {
         settings: d.config.lock().unwrap().clone(),
-        defaults: Config::default(),
+        default_shortcut: Config::default().shortcut,
         system_language: system::system_language(),
         startup: system::startup_state().unwrap_or("unknown"),
     }
@@ -201,13 +221,7 @@ fn settings_window(window: WebviewWindow, op: &str) -> Result<(), String> {
         "drag" => window.start_dragging(),
         "minimize" => window.minimize(),
         "close" => window.destroy(),
-        "capture" => {
-            let app = window.app_handle().clone();
-            window.hide().map_err(|e| e.to_string())?;
-            window.destroy().map_err(|e| e.to_string())?;
-            route(&app, "--capture");
-            Ok(())
-        }
+        "capture" => return capture_from_app(window.app_handle()),
         "quit" => {
             window.app_handle().exit(0);
             Ok(())
@@ -276,6 +290,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         keys: Mutex::new(Some(keys)),
         trigger,
         opening: AtomicBool::new(false),
+        capture_on_close: AtomicBool::new(false),
     });
     TrayIconBuilder::with_id("voxnip")
         .icon(app.default_window_icon().ok_or("缺少托盘图标")?.clone())
@@ -338,11 +353,16 @@ fn main() {
                 }
             }
             RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Destroyed,
                 ..
-            } => {
+            } if label == "settings" => {
                 shortcuts::editing(0, None);
                 glass::close();
+                let d = app.state::<Desktop>();
+                if d.capture_on_close.swap(false, Ordering::AcqRel) {
+                    let _ = d.trigger.try_send(());
+                }
             }
             RunEvent::WindowEvent {
                 event: tauri::WindowEvent::Focused(false),

@@ -90,6 +90,7 @@ impl Config {
             shade: self.shade,
             edge: self.edge,
             measure: self.show_measure,
+            roomy: self.size == "roomy",
             lang: self.lang().into(),
             dark: self.theme == "dark" || (self.theme == "auto" && system::dark()),
         }

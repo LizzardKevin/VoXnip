@@ -1,10 +1,11 @@
 //! A compositor-owned view of the windows behind Settings. No screen copies.
+mod lens;
 use std::cell::RefCell;
 use windows::{
     core::{Interface, Result},
     System::{DispatcherQueue, DispatcherQueueController},
     Win32::{
-        Foundation::HWND,
+        Foundation::{E_FAIL, HWND},
         Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_HOSTBACKDROPBRUSH},
         System::WinRT::{
             Composition::ICompositorDesktopInterop, CreateDispatcherQueueController,
@@ -12,7 +13,8 @@ use windows::{
         },
     },
     UI::Composition::{
-        CompositionRoundedRectangleGeometry, Compositor, Desktop::DesktopWindowTarget, SpriteVisual,
+        CompositionRoundedRectangleGeometry, CompositionVisualSurface, Compositor,
+        Desktop::DesktopWindowTarget, SpriteVisual,
     },
 };
 use windows_numerics::Vector2;
@@ -25,6 +27,9 @@ thread_local! {
 struct Layer {
     target: DesktopWindowTarget,
     sprite: SpriteVisual,
+    stencil: SpriteVisual,
+    aperture: CompositionRoundedRectangleGeometry,
+    surface: CompositionVisualSurface,
     mask: CompositionRoundedRectangleGeometry,
 }
 
@@ -60,30 +65,65 @@ impl Layer {
         let sprite = compositor.CreateSpriteVisual()?;
         let mask = compositor.CreateRoundedRectangleGeometry()?;
         sprite.SetClip(&compositor.CreateGeometricClipWithGeometry(&mask)?)?;
-        sprite.SetBrush(&compositor.CreateHostBackdropBrush()?)?;
+        // This offscreen visual contains only the shape of the lens. The
+        // desktop itself stays in the compositor at all times.
+        let stencil = compositor.CreateSpriteVisual()?;
+        let aperture = compositor.CreateRoundedRectangleGeometry()?;
+        stencil.SetClip(&compositor.CreateGeometricClipWithGeometry(&aperture)?)?;
+        stencil.SetBrush(&compositor.CreateColorBrushWithColor(windows::UI::Color {
+            A: 255,
+            R: 255,
+            G: 255,
+            B: 255,
+        })?)?;
+        let surface = compositor.CreateVisualSurface()?;
+        surface.SetSourceVisual(&stencil)?;
+
         target.SetRoot(&sprite)?;
         Ok(Self {
             target,
             sprite,
+            stencil,
+            aperture,
+            surface,
             mask,
         })
     }
 
-    fn size(&self, window: &tauri::WebviewWindow) -> tauri::Result<()> {
-        let s = window.inner_size()?;
-        let radius =
-            env!("SETTINGS_RADIUS").parse::<f32>().unwrap() * window.scale_factor()? as f32;
+    fn size(&self, window: &tauri::WebviewWindow) -> Result<()> {
+        let s = window.inner_size().map_err(|_| E_FAIL)?;
+        if s.width == 0 || s.height == 0 {
+            return Ok(());
+        }
+        let radius = env!("SETTINGS_RADIUS").parse::<f32>().unwrap()
+            * window.scale_factor().map_err(|_| E_FAIL)? as f32;
         let size = Vector2 {
             X: s.width as f32,
             Y: s.height as f32,
         };
-        let _ = self.mask.SetCornerRadius(Vector2 {
-            X: radius,
-            Y: radius,
-        });
-        let _ = self.mask.SetSize(size);
-        let _ = self.sprite.SetSize(size);
-        Ok(())
+        let inset = radius * 0.46;
+        // Rebuild the effect only when crossing to a different scale factor.
+        if self.mask.CornerRadius()?.X != radius {
+            let brush = lens::brush(&self.sprite.Compositor()?, &self.surface, radius / 3.)?;
+            self.sprite.SetBrush(&brush)?;
+            self.aperture.SetOffset(Vector2 { X: inset, Y: inset })?;
+            self.aperture.SetCornerRadius(Vector2 {
+                X: radius - inset,
+                Y: radius - inset,
+            })?;
+            self.mask.SetCornerRadius(Vector2 {
+                X: radius,
+                Y: radius,
+            })?;
+        }
+        self.aperture.SetSize(Vector2 {
+            X: size.X - 2. * inset,
+            Y: size.Y - 2. * inset,
+        })?;
+        self.stencil.SetSize(size)?;
+        self.surface.SetSourceSize(size)?;
+        self.mask.SetSize(size)?;
+        self.sprite.SetSize(size)
     }
 }
 
@@ -118,6 +158,7 @@ pub fn set_glass(window: tauri::WebviewWindow, enabled: bool) -> bool {
         let Some(view) = current.as_ref() else {
             return false;
         };
-        view.size(&window).is_ok() && view.sprite.SetIsVisible(enabled).is_ok() && enabled
+        let visible = enabled && view.size(&window).is_ok();
+        view.sprite.SetIsVisible(visible).is_ok() && visible
     })
 }

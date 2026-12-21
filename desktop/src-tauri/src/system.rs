@@ -68,6 +68,26 @@ pub fn report(text: &str) {
     }
 }
 
+pub fn hide_for_capture(window: &tauri::WebviewWindow) -> Result<(), String> {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+    // DWM can keep blending out the destroyed WebView over the next desktop frame.
+    // Suppress that animation only when this window is closing to take a shot.
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_TRANSITIONS_FORCEDISABLED,
+            (&1i32 as *const i32).cast(),
+            size_of::<i32>() as u32,
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    window
+        .hide()
+        .and_then(|_| window.destroy())
+        .map_err(|e| e.to_string())
+}
+
 pub fn system_language() -> &'static str {
     match unsafe { GetUserDefaultUILanguage() } & 0x3ff {
         4 => "zh",

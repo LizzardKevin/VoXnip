@@ -22,7 +22,7 @@ async function test(){
    window.saved=settings
    window.__TAURI__={core:{Channel:class {},async invoke(command,args){
      switch(command){
-      case 'preferences':return {settings,systemLanguage:'en',startup:'off'}
+      case 'preferences':return {settings,defaultShortcut:settings.shortcut,systemLanguage:'en',startup:'off'}
       case 'set_glass':return args.enabled
       case 'startup_state':return 'off'
       case 'set_startup':return args.enable?'on':'off'
@@ -42,7 +42,10 @@ async function test(){
   const saved=()=>page.evaluate(()=>window.saved)
   await page.locator('nav').waitFor()
   assert.match(await page.title(),/^VoXnip/)
-  assert.equal(await page.locator('.hub-name svg').getAttribute('aria-label'),'VoXnip 截语')
+  const logo = page.locator('.hub-name svg')
+  assert.equal(await logo.getAttribute('aria-label'),'VoXnip')
+  assert.equal(await logo.locator('title').textContent(),'VoXnip')
+  assert.equal(await logo.evaluate(el=>el.getBBox().x+el.getBBox().width <= el.viewBox.baseVal.width && el.viewBox.baseVal.width === 486),true,'设置左上角只显示图标和 VoXnip')
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
   assert.equal(await page.locator('.window-shell').evaluate(el=>getComputedStyle(el).borderRadius),'27px')
   assert.equal(await page.locator('select option').count(),7)
@@ -84,11 +87,14 @@ async function test(){
   await page.keyboard.press('F8')
   assert.deepEqual((await saved()).additional,['Alt + A','F8'])
   assert.equal(await page.locator('.extra .quiet').count(),0)
-  await click('.inline-action')
+  await click('.row-control > button.inline-action')
+  assert.equal((await saved()).shortcut,'Alt + A')
+  assert.deepEqual((await saved()).additional,['Ctrl + Shift + K','F8'])
+  await click('.extra .inline-action')
   assert.deepEqual((await saved()).additional,['F8'])
   await click('.captureKey')
   await page.keyboard.press('Escape')
-  assert.equal((await saved()).shortcut,'Ctrl + Shift + K')
+  assert.equal((await saved()).shortcut,'Alt + A')
   await click('[role=switch]')
   assert.equal((await saved()).print,false)
   await page.evaluate(()=>{window.rejectChange=true})

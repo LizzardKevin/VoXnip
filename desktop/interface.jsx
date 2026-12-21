@@ -56,6 +56,14 @@ function Panel({initial}){
  const requestGlass=!system.plain&&config.material!=='solid'&&!(slow&&config.material==='auto')
  const glass=nativeGlass&&requestGlass
  const keys=[config.shortcut,...config.additional]
+ const resetLabel=t('恢复默认')+' · '+initial.defaultShortcut
+ function resetShortcut(){
+  edit(-1)
+  const shortcut=initial.defaultShortcut
+  // Keep the old primary in the freed slot if the default was already an extra.
+  const additional=config.additional.map(key=>key===shortcut?config.shortcut:key)
+  update({shortcut,additional})
+ }
  function notify(s){
   clearTimeout(timer.current);note(s);timer.current=setTimeout(()=>note(''),4600)
  }
@@ -222,7 +230,10 @@ function Panel({initial}){
        {toggle('winS','Win + Shift + S','Monitor')}
       </Section>
       <Section title={t('截图快捷键')}>
-       <Row label={t('截图')} mark="ScanLine">{recorder(0)}</Row>
+       <Row label={t('截图')} mark="ScanLine">{recorder(0)}
+        {config.shortcut!==initial.defaultShortcut&&<button className="inline-action" title={resetLabel}
+          aria-label={resetLabel} onClick={resetShortcut}><I name="RotateCcw" size={16}/></button>}
+       </Row>
        <Row label={t('添加截图快捷键')} mark="Plus" hint={t('最多添加两个组合键')}><div className="extra">
         {config.additional.map((key,i)=><div className="line-item" key={i}>{recorder(i+1)}
         <button aria-label={t('移除快捷键')+String(i+1)} className="inline-action" onClick={()=>update({additional:config.additional.filter((_,j)=>j!==i)})}><I name="X" size={16}/></button></div>)}
