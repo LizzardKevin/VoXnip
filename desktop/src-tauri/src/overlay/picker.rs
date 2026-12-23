@@ -121,6 +121,65 @@ impl Picker {
         true
     }
 
+    // Smooth union of the swatch and a smaller lens on the hue ring.
+    // The gradient of the same surface supplies the refracting edge normal.
+    fn draw_drop(&self, c: &mut Palette<'_>, mid: Point, glass: bool) {
+        let scale = self.screen.dpi as f32 / 96.;
+        let radius = self.screen.px(68);
+        let (sin, cos) = (self.h * TAU).sin_cos();
+        let bounds = Area::new(
+            mid.0 - radius,
+            mid.1 - radius,
+            2 * radius + 1,
+            2 * radius + 1,
+        );
+        c.gradient(bounds, |x, y| {
+            let x = (x - mid.0) as f32 / scale;
+            let y = (y - mid.1) as f32 / scale;
+            let r = (x * x + y * y).sqrt();
+            if r < 33. {
+                return (self.rgb, 1.);
+            }
+            let u = x - 54. * sin;
+            let v = y + 54. * cos;
+            let t = (u * u + v * v).sqrt().max(0.001);
+            let join = ((r - 41. - t + 10.) / 40. + 0.5).clamp(0., 1.);
+            let d = (41. - r) * (1. - join) + (10. - t) * join + 20. * join * (1. - join);
+            let alpha = (d * scale + 0.5).clamp(0., 1.);
+            if d < 0. && alpha == 0. {
+                return (0x101428, 0.26 * (1. + d / 2.5).max(0.));
+            }
+            let rim = (1. - d / 1.35).clamp(0., 1.);
+            if !glass {
+                return (
+                    paint::mix(self.rgb, paint::contrast(self.rgb), (rim * 198.) as u32),
+                    alpha,
+                );
+            }
+            let nx = x / r * (1. - join) + u / t * join;
+            let ny = y / r * (1. - join) + v / t * join;
+            let light = (-0.52 * nx - 0.85 * ny).clamp(-1., 1.);
+            let edge = (1. - d / 5.).clamp(0., 1.);
+            let bend = 6. * edge;
+            let hue = (x - bend * nx).atan2(bend * ny - y) / TAU;
+            let glass_color = rgb(hue, 1., 0.5);
+            let amount = (0.45 * join + 0.18 * edge).min(0.7);
+            let color = paint::mix(self.rgb, glass_color, (amount * 256.) as u32);
+            let shadow = edge * (0.13 - 0.09 * light);
+            let color = paint::mix(color, 0x101428, (shadow * 256.) as u32);
+            let shine = rim * (0.58 + 0.37 * light) + edge * edge * 0.32 * light.max(0.);
+            let sparkle = (1. - ((u + 3.2).powi(2) + (v + 4.7).powi(2)) / 7.).max(0.);
+            (
+                paint::mix(
+                    color,
+                    0xffffff,
+                    ((shine + sparkle * 0.95).min(1.) * 256.) as u32,
+                ),
+                alpha * (1. - 0.14 * join),
+            )
+        });
+    }
+
     pub fn draw(&self, c: &mut Palette<'_>, o: &Options) {
         let px = |n| self.screen.px(n);
         let ink = if o.dark { 0xf6f9ff } else { 0x152030 };
@@ -148,18 +207,7 @@ impl Picker {
                 (rgb(x.atan2(-y) / TAU, 1., 0.5), a)
             },
         );
-        let angle = self.h * TAU;
-        handle(
-            c,
-            mid.offset(
-                (r as f32 * angle.sin()).round() as i32,
-                -(r as f32 * angle.cos()).round() as i32,
-            ),
-            rgb(self.h, 1., 0.5),
-        );
-        c.dot(mid, px(82), self.rgb);
-        let fg = paint::contrast(self.rgb);
-        c.icon(Icon::Check, mid, px(24), fg, fg);
+        self.draw_drop(c, mid, o.glass);
         c.label(
             Area::new(self.at(154, 9).0, self.at(0, 9).1, px(93), px(24)),
             format!("#{:06X}", self.rgb),
@@ -254,6 +302,16 @@ mod tests {
                     let mut canvas = Palette::new(&mut pixels, 1920, 1080);
                     picker.draw(&mut canvas, &o);
                     assert_eq!(canvas.labels[0].text, "#FFFFFF");
+                    let Point(cx, cy) = picker.at(76, 80);
+                    for dy in -10..=10 {
+                        for dx in -10..=10 {
+                            assert_eq!(
+                                pixels[((cy + dy) * 1920 + cx + dx) as usize] & 0xffffff,
+                                picker.rgb,
+                                "center must show the exact selected color"
+                            );
+                        }
+                    }
                     let Point(x, y) = picker.swatch(9);
                     assert_eq!(pixels[(y * 1920 + x) as usize] & 0xffffff, 0x123456);
                 }

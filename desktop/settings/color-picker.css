@@ -5,11 +5,9 @@
 #hub .color-pop button{display:grid;place-items:center;padding:0;min-width:0;border:0;cursor:pointer;color:inherit;background:transparent}
 #hub .color-pop .hue-dial{width:128px;height:128px;border-radius:50%;position:relative;touch-action:none;cursor:crosshair}
 .hue-dial:before{content:"";inset:0;position:absolute;border-radius:inherit;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);mask:radial-gradient(circle,transparent 45px,#000 46px)}
-.hue-dial i{position:absolute;inset:0;pointer-events:none}
-.hue-dial i:before,.ink-options input[type=range]::-webkit-slider-thumb{content:"";display:block;box-sizing:border-box;appearance:none;width:16px;height:16px;background:var(--chosen);border:3px solid #fff;border-radius:50%;box-shadow:0 1px 5px #0007,0 0 0 1px #0003}
-.hue-dial i:before{margin:1px auto;background:currentColor}
-#hub .color-pop .apply-ink{position:absolute;left:34px;top:39px;width:82px;height:82px;border-radius:50%;background:var(--chosen);box-shadow:0 3px 9px #0002,inset 0 1px 1px #ffffff66}
-#hub .color-pop .apply-ink:hover{filter:brightness(1.04)}
+.hue-dial canvas{position:absolute;inset:-4px;width:136px;height:136px;pointer-events:none}
+.ink-options input[type=range]::-webkit-slider-thumb{content:"";display:block;box-sizing:border-box;appearance:none;width:16px;height:16px;background:var(--chosen);border:3px solid #fff;border-radius:50%;box-shadow:0 1px 5px #0007,0 0 0 1px #0003}
+#hub .color-pop .apply-ink{position:absolute;left:35px;top:39px;width:82px;height:82px;border-radius:50%;background:transparent;cursor:pointer}
 #hub .color-pop .ink-options{display:grid;grid-template-rows:26px 27px 27px 57px;align-items:center;gap:0;width:145px}
 #hub .ink-options>div:first-child,#hub .ink-options label{display:flex;align-items:center;justify-content:space-between;color:var(--fg);font-weight:600;font-size:12px;margin:0}
 #hub .ink-options input[aria-label=HEX]{width:94px;height:22px;border:none;background:none;color:var(--fg);padding:0 3px;font:600 14px/1.2 'Segoe UI',sans-serif;letter-spacing:.4px}

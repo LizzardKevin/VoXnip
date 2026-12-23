@@ -44,7 +44,7 @@ fn icon_masks() -> &'static [u8] {
     &MASKS
 }
 
-fn mix(a: u32, b: u32, t: u32) -> u32 {
+pub(super) fn mix(a: u32, b: u32, t: u32) -> u32 {
     let i = 256 - t;
     let rb = ((a & 0xff00ff) * i + (b & 0xff00ff) * t) >> 8;
     let g = ((a & 0xff00) * i + (b & 0xff00) * t) >> 8;

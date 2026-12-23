@@ -17,6 +17,72 @@ function combine({h,s,l}) {
   return hex(channel(0)*65536+channel(8)*256+channel(4))
 }
 
+// Same two radii and smooth join as the capture overlay. Keep the central
+// swatch color-accurate and let the actual hue ring show through at the tip.
+function GlassDrop({hue, rgb}) {
+  const ref = useRef(null)
+  const {values} = useHub()
+  useLayoutEffect(() => {
+    const canvas = ref.current
+    const glass = !!canvas.closest('.native-glass')
+    const size = Math.ceil(136 * window.devicePixelRatio)
+    canvas.width = canvas.height = size
+    const ctx = canvas.getContext('2d')
+    const frame = ctx.createImageData(size, size)
+    const [r,g,b] = rgb.slice(1).match(/../g).map(n=>parseInt(n,16))
+    const bright = r*299+g*587+b*114 >= 154000
+    const angle = hue * Math.PI / 180
+    const tx = 54*Math.sin(angle), ty = -54*Math.cos(angle)
+    const scale = size/136
+    const limit = v=>Math.max(0,Math.min(1,v))
+    const mix = (a,b,t)=>a+(b-a)*t
+    for(let j=0;j<size;j++) for(let i=0;i<size;i++){
+      const x=(i+.5)/scale-68, y=(j+.5)/scale-68
+      const radius=Math.sqrt(x*x+y*y)
+      const u=x-tx, v=y-ty
+      const tip=Math.max(.001,Math.sqrt(u*u+v*v))
+      const join=limit((radius-tip-31)/40+.5)
+      const d=mix(41-radius,10-tip,join)+20*join*(1-join)
+      if(d<=-2.5) continue
+      const index=(j*size+i)*4
+      const alpha=limit(d*scale+.5)
+      if(!alpha){
+        frame.data[index+3]=66*(1+d/2.5)
+        continue
+      }
+      if(radius<33){
+        frame.data[index]=r
+        frame.data[index+1]=g
+        frame.data[index+2]=b
+        frame.data[index+3]=255
+        continue
+      }
+      const rim=limit(1-d/1.35)
+      const edge=limit(1-d/5)
+      const nx=mix(x/(radius||1),u/tip,join)
+      const ny=mix(y/(radius||1),v/tip,join)
+      const light=-.52*nx-.85*ny
+      const shine=rim*(.58+.37*light)+edge*edge*.32*Math.max(0,light)
+      const sparkle=Math.max(0,1-((u+3.2)**2+(v+4.7)**2)/7)
+      const reflect=limit(shine+sparkle*.95)
+      const shade=edge*(.13-.09*light)
+      const h=Math.atan2(x-6*edge*nx,6*edge*ny-y)*6/Math.PI
+      function channel(c,n,shadow){
+        if(!glass) return mix(c,bright?22:255,rim*.78)
+        const k=(n+h+12)%12
+        const tint=255*limit(Math.max(4-k,k-8)/2)
+        return mix(mix(mix(c,tint,.45*join+.18*edge),shadow,shade),255,reflect)
+      }
+      frame.data[index]=channel(r,0,16)
+      frame.data[index+1]=channel(g,8,20)
+      frame.data[index+2]=channel(b,4,40)
+      frame.data[index+3]=255*alpha*(glass?1-.14*join:1)
+    }
+    ctx.putImageData(frame,0,0)
+  },[hue,rgb,values.material])
+  return <canvas aria-hidden="true" ref={ref}/>
+}
+
 export function ColorPicker({value,apply,close}){
   const {t,invoke}=useHub()
   const dialog=useRef(null)
@@ -25,8 +91,6 @@ export function ColorPicker({value,apply,close}){
   const [code,edit]=useState(value)
   const {h,s,l}=color
   const rgb=combine(color)
-  const [r,g,b]=rgb.slice(1).match(/../g).map(n=>parseInt(n,16))
-  const contrast=r*299+g*587+b*114>=154000?'#112132':'white'
   const update=c=>{ set(c);edit(combine(c)) }
   useLayoutEffect(()=>{
     const panel=dialog.current
@@ -62,9 +126,9 @@ export function ColorPicker({value,apply,close}){
       }}
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);angle(e)}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) angle(e)}}>
-      <i style={{transform:'rotate('+h+'deg)',color:'hsl('+h+' 100% 50%)'}}/>
+      <GlassDrop hue={h} rgb={rgb}/>
     </div>
-    <button className="apply-ink" aria-label={t('完成')} style={{color:contrast}} onClick={()=>accept(rgb)}><I name="Check" size={23}/></button>
+    <button className="apply-ink" aria-label={t('完成')} title={t('完成')} onClick={()=>accept(rgb)}/>
     <div className="ink-options">
       <div><input aria-label="HEX" value={code.toUpperCase()} maxLength={7} spellCheck={false} onFocus={e=>e.target.select()}
         onBlur={()=>edit(rgb)} onChange={e=>{
