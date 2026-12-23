@@ -711,14 +711,14 @@ fn plugin_masks_are_confirmed_as_one_edit_and_never_copied_early() {
         };
         let before = render(s);
         let result = || Outcome::Redactions(vec![[0, 0, 30, 20], [300, 20, 50, 20]]);
-        s.show_processed(result());
+        s.show_processed(result(), None);
         assert!(s.processing.is_some());
         assert_eq!(s.preselect(VK_C, true).unwrap(), Next::Stay);
         assert_eq!(s.key_up(VK_C), Next::Stay);
         assert_eq!(s.command(Cmd::Save).unwrap(), Next::Stay);
         assert_eq!(s.escape(), Next::Stay);
         assert_eq!(render(s), before);
-        s.show_processed(result());
+        s.show_processed(result(), None);
         let first = Point(crop.x + 10, crop.y + 10);
         s.press(first, false, 0).unwrap();
         s.release(first).unwrap();
@@ -727,7 +727,7 @@ fn plugin_masks_are_confirmed_as_one_edit_and_never_copied_early() {
         assert_eq!(image[0], 0xffeeeeee);
         assert_eq!(image[30 * crop.width as usize + 325], 0xff101010);
         s.command(Cmd::Undo).unwrap();
-        s.show_processed(result());
+        s.show_processed(result(), None);
         s.key(VK_RETURN, false).unwrap();
         assert_eq!(s.key_up(VK_RETURN), Next::Stay);
         assert_eq!(s.board.doc.marks().len(), 2);
@@ -743,11 +743,36 @@ fn plugin_masks_are_confirmed_as_one_edit_and_never_copied_early() {
 fn plugin_translation_copies_only_the_translation_and_overlay_undo_restores_the_source() {
     use crate::plugins::image::Outcome;
     with_scene(|s| {
-        s.show_processed(Outcome::Translation {
-            source: "Hello".into(),
-            text: "你好".into(),
-            area: [20, 20, 220, 60],
-        });
+        let crop = s.board.crop().unwrap();
+        let mut image = crate::output::Image {
+            width: crop.width,
+            height: crop.height,
+            pixels: vec![0xff303244; (crop.width * crop.height) as usize],
+        };
+        let mut source = Mark::new(
+            Tool::Text,
+            crop.pos().offset(30, 26).into(),
+            &crate::markup::Style {
+                color: 0x73eef1,
+                font: 32,
+                bold: false,
+                ..Default::default()
+            },
+            0,
+        );
+        source.text = "Hello".into();
+        let mut original = Doc::default();
+        original.fix_crop(crop.into());
+        assert!(original.add(source));
+        assert!(original.render(&mut image.pixels, crop.into(), None, None));
+        s.show_processed(
+            Outcome::Translation {
+                source: "Hello".into(),
+                text: "你好".into(),
+                area: [20, 20, 220, 60],
+            },
+            Some(&image),
+        );
         assert!(s.review.as_ref().unwrap().text.contains("Hello"));
         assert_eq!(s.text_for_copy(), "你好");
         assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
@@ -756,6 +781,9 @@ fn plugin_translation_copies_only_the_translation_and_overlay_undo_restores_the_
         assert_eq!(s.board.doc.marks().len(), 2);
         assert_eq!(s.board.doc.marks()[0].tool, Tool::Cover);
         assert_eq!(s.board.doc.marks()[1].text, "你好");
+        assert_eq!(s.board.doc.marks()[0].style.color, 0x303244);
+        assert_eq!(s.board.doc.marks()[1].style.color, 0x73eef1);
+        assert!((24..=36).contains(&s.board.doc.marks()[1].style.font));
         s.command(Cmd::Undo).unwrap();
         assert!(s.board.doc.marks().is_empty());
         assert!(!s.ui.copy_text);
@@ -788,7 +816,10 @@ fn selected_grapheme_and_translation_direction_stay_in_the_capture() {
             s.press(p, false, 0).unwrap();
             s.release(p).unwrap()
         };
-        assert_eq!(click(s, Cmd::ProcessText(Kind::Translate)), Next::Stay);
+        assert_eq!(
+            click(s, Cmd::ProcessText(Kind::Translate)),
+            Next::Read(Kind::Translate)
+        );
         let initial = s.translation_pair().unwrap();
         click(s, Cmd::Language(true));
         click(s, Cmd::SetLanguage(true, "zh"));
@@ -803,11 +834,14 @@ fn selected_grapheme_and_translation_direction_stay_in_the_capture() {
         );
         assert_eq!(click(s, Cmd::TranslateNow), Next::Read(Kind::Translate));
         assert_eq!(s.selected_payload().unwrap().text, "英");
-        s.show_processed(crate::plugins::image::Outcome::Translation {
-            source: "英".into(),
-            text: "English".into(),
-            area: selected.area,
-        });
+        s.show_processed(
+            crate::plugins::image::Outcome::Translation {
+                source: "英".into(),
+                text: "English".into(),
+                area: selected.area,
+            },
+            None,
+        );
         assert_eq!(s.text_for_copy(), "English");
         click(s, Cmd::SwapLanguages);
         assert_eq!(
@@ -834,7 +868,7 @@ fn translate_menu_can_change_target_without_overwriting_defaults() {
         assert_eq!(
             s.command(Cmd::Recognize(crate::plugins::Kind::Translate))
                 .unwrap(),
-            Next::Stay
+            Next::Read(crate::plugins::Kind::Translate)
         );
         s.command(Cmd::SetLanguage(true, "auto")).unwrap();
         s.command(Cmd::SetLanguage(false, "zh")).unwrap();

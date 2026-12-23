@@ -136,6 +136,20 @@ impl Scene<'_> {
         self.reflow();
     }
 
+    fn start_translation(&mut self) -> Next {
+        let pair = *self
+            .ui
+            .pair
+            .get_or_insert_with(crate::plugins::LanguagePair::default_for_capture);
+        self.reflow();
+        if pair.source == pair.target {
+            self.notify("原文与目标语言相同，请切换翻译方向");
+            Next::Stay
+        } else {
+            Next::Read(crate::plugins::Kind::Translate)
+        }
+    }
+
     pub(super) fn command(&mut self, cmd: Cmd) -> Result<Next, String> {
         self.ink.reset();
         let previous_menu = self.ui.menu.take();
@@ -152,13 +166,7 @@ impl Scene<'_> {
                 }
                 Cmd::SetLanguage(source, code) => pair.set(source, code),
                 Cmd::SwapLanguages => pair.swap(),
-                Cmd::TranslateNow => {
-                    if pair.source == pair.target {
-                        self.notify("原文与目标语言相同，请切换翻译方向");
-                        return Ok(Next::Stay);
-                    }
-                    return Ok(Next::Read(crate::plugins::Kind::Translate));
-                }
+                Cmd::TranslateNow => return Ok(self.start_translation()),
                 Cmd::Cancel => {
                     self.discard_processed();
                     return Ok(Next::Stay);
@@ -197,8 +205,7 @@ impl Scene<'_> {
         if let Cmd::ProcessText(kind) = cmd {
             if self.ui.text_actions.contains(&kind) && self.selected_text().is_some() {
                 if kind == crate::plugins::Kind::Translate {
-                    self.ui.pair = Some(crate::plugins::LanguagePair::default_for_capture());
-                    self.reflow();
+                    return Ok(self.start_translation());
                 } else {
                     return Ok(Next::Read(kind));
                 }
@@ -253,7 +260,7 @@ impl Scene<'_> {
                 self.ui.attach_replay = !self.ui.attach_replay;
             }
             Cmd::Recognize(crate::plugins::Kind::Translate) => {
-                self.ui.pair = Some(crate::plugins::LanguagePair::default_for_capture());
+                return Ok(self.start_translation());
             }
             Cmd::Language(_) | Cmd::SetLanguage(..) | Cmd::SwapLanguages | Cmd::TranslateNow => {}
             Cmd::Recognize(kind) => {

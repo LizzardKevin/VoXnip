@@ -134,19 +134,7 @@ fn run(s: &mut Scene<'_>, frame: &mut Frame, kind: Kind) -> Outcome {
         .rect
         .center();
     s.press(target, false, 0).unwrap();
-    let mut next = s.release(target).unwrap();
-    if kind == Kind::Translate {
-        assert_eq!(next, Next::Stay);
-        let go = s.panels[0]
-            .items
-            .iter()
-            .find(|b| b.cmd == Cmd::TranslateNow)
-            .unwrap()
-            .rect
-            .center();
-        s.press(go, false, 0).unwrap();
-        next = s.release(go).unwrap();
-    }
+    let next = s.release(target).unwrap();
     assert_eq!(next, Next::Read(kind));
     let job = Job::read(
         kind,
@@ -263,7 +251,7 @@ fn signed_selection_packages() {
             areas.len() >= 4,
             "Expected 3 fields and QR code, got {areas:?}"
         );
-        s.show_processed(reply);
+        s.show_processed(reply, None);
         assert!(s.board.doc.marks().is_empty());
         s.command(Cmd::ApplyResult).unwrap();
         let masked = frame.final_image(&s.board, crop).unwrap().png().unwrap();
@@ -315,7 +303,7 @@ fn signed_selection_packages() {
         assert!(source.to_lowercase().contains("settings") && !source.contains("Ignore"));
         assert!(text.contains("设置"));
         let translated = text.clone();
-        s.show_processed(result);
+        s.show_processed(result, Some(&frame.final_image(&s.board, crop).unwrap().0));
         assert_eq!(s.text_for_copy(), translated);
         assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
         s.command(Cmd::ApplyResult).unwrap();
@@ -353,11 +341,7 @@ fn signed_selection_packages() {
             .rect
             .center();
         s.press(action, false, 0).unwrap();
-        s.release(action).unwrap();
-        assert_eq!(
-            s.command(Cmd::TranslateNow).unwrap(),
-            Next::Read(Kind::Translate)
-        );
+        assert_eq!(s.release(action).unwrap(), Next::Read(Kind::Translate));
         let result = image::process(
             Kind::Translate,
             image::SelectionInput::Text(selection),
@@ -367,7 +351,7 @@ fn signed_selection_packages() {
             s.translation_pair(),
         )
         .unwrap();
-        s.show_processed(result);
+        s.show_processed(result, Some(&frame.final_image(&s.board, crop).unwrap().0));
         assert!(s.text_for_copy().contains("设置"));
         assert_eq!(s.escape(), Next::Stay);
         assert!(s.text_for_copy().to_ascii_lowercase().contains("settings"));
@@ -437,7 +421,7 @@ fn community_selection_example() {
                 .or_else(|| info.name.get("en"))
         );
         let reply = run(s, &mut frame, Kind::Selection);
-        s.show_processed(reply);
+        s.show_processed(reply, None);
         assert_eq!(
             s.text_for_copy(),
             format!("{} × {} px", crop.width, crop.height)

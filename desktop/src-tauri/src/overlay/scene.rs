@@ -14,6 +14,7 @@ mod reading;
 mod ring;
 #[cfg(test)]
 mod tests;
+mod translation;
 mod view;
 use super::{
     assist::Assist,

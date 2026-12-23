@@ -410,7 +410,20 @@ fn run(
                         scene.disable_replay();
                         scene.problem(err)
                     }
-                    Ok(delivery::ResultView::Processed(result)) => scene.show_processed(result),
+                    Ok(delivery::ResultView::Processed(result)) => {
+                        // Inspect only the flattened crop, never the live screen or the UI.
+                        let image =
+                            if matches!(result, crate::plugins::image::Outcome::Translation { .. })
+                            {
+                                scene
+                                    .board
+                                    .crop()
+                                    .and_then(|area| frame.final_image(&scene.board, area).ok())
+                            } else {
+                                None
+                            };
+                        scene.show_processed(result, image.as_ref().map(|rendered| &rendered.0));
+                    }
                     Ok(delivery::ResultView::Text(text)) => scene.show_reading(text),
                     Ok(delivery::ResultView::Files(mut files)) if !files.agent => {
                         files.keep();

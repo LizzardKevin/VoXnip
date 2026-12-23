@@ -11,7 +11,7 @@ use std::{fs, io::Write, path::Path};
 
 pub(super) enum Preview {
     Masks(Vec<(Area, bool)>),
-    Translation { text: String, area: Area },
+    Translation { text: String, marks: Vec<Mark> },
     Image(Image),
     File(String),
 }
@@ -27,7 +27,7 @@ impl Preview {
     }
 }
 
-fn cover(area: Area, color: u32, at: u64) -> Mark {
+pub(super) fn cover(area: Area, color: u32, at: u64) -> Mark {
     let mut mark = Mark::new(
         Tool::Cover,
         area.pos().into(),
@@ -55,7 +55,7 @@ fn save_text(dir: &Path, text: &str) -> std::io::Result<()> {
 }
 
 impl Scene<'_> {
-    pub fn show_processed(&mut self, result: Outcome) {
+    pub fn show_processed(&mut self, result: Outcome, image: Option<&Image>) {
         let Some(crop) = self.board.crop() else {
             return;
         };
@@ -77,12 +77,23 @@ impl Scene<'_> {
                 text,
                 area: bounds,
             } => {
-                let Some(area) = area(bounds) else {
+                let [x, y, w, h] = bounds;
+                let Some(area) = Area::new(crop.x + x, crop.y + y, w, h).intersection(crop) else {
                     return;
                 };
                 self.review = Some(self.note_card(format!("{}\n\n{}", text, source)));
                 self.ui.recognized = true;
-                Preview::Translation { text, area }
+                Preview::Translation {
+                    marks: translation::overlay(
+                        image,
+                        crop,
+                        area,
+                        &text,
+                        &self.selected_lines(),
+                        self.elapsed(),
+                    ),
+                    text,
+                }
             }
             Outcome::Redactions(areas) => {
                 let masks: Vec<_> = areas
@@ -171,22 +182,8 @@ impl Scene<'_> {
                 self.discard_processed();
                 return;
             }
-            Preview::Translation { text, area } => {
-                let style = Style {
-                    color: 0x131313,
-                    font: area.height.clamp(10, 36),
-                    bold: false,
-                    ..Style::default()
-                };
-                let mut mark = Mark::new(Tool::Text, area.pos().into(), &style, at);
-                mark.fixed = true;
-                mark.text_box = Some((area.width, area.height));
-                mark.text = text.clone();
-                if !self
-                    .board
-                    .doc
-                    .add_batch(vec![cover(*area, 0xffffff, at), mark])
-                {
+            Preview::Translation { marks, .. } => {
+                if !self.board.doc.add_batch(marks.clone()) {
                     self.notify("译文放不下，可复制译文");
                     return;
                 }

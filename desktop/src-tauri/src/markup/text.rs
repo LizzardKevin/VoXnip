@@ -162,7 +162,7 @@ struct Glyphs {
 }
 
 impl Glyphs {
-    fn centre_ink(&mut self, at: Point) {
+    fn ink_bounds(&self) -> Option<Rect> {
         let (mut left, mut top, mut right, mut bottom) = (self.area.w, self.area.h, 0, 0);
         for (i, &a) in self.alpha.iter().enumerate() {
             if a == 0 {
@@ -175,8 +175,19 @@ impl Glyphs {
             right = right.max(x + 1);
             bottom = bottom.max(y + 1);
         }
-        self.area.x = at.x - (left + right) / 2;
-        self.area.y = at.y - (top + bottom) / 2;
+        (left < right && top < bottom).then_some(Rect {
+            x: self.area.x + left,
+            y: self.area.y + top,
+            w: right - left,
+            h: bottom - top,
+        })
+    }
+
+    fn centre_ink(&mut self, at: Point) {
+        if let Some(r) = self.ink_bounds() {
+            self.area.x += at.x - (r.x + r.w / 2);
+            self.area.y += at.y - (r.y + r.h / 2);
+        }
     }
 
     fn outline(&self, radius: i32) -> Self {
@@ -225,6 +236,19 @@ fn contrast(color: u32) -> u32 {
 }
 
 impl Mark {
+    /// Visible pixels exclude the font's ascent/descent padding.
+    pub(crate) fn text_ink(&self) -> Option<(Rect, i32, i32)> {
+        let layout = self.shaped()?;
+        if !layout.fits || i64::from(layout.ink.w) * i64::from(layout.ink.h) > 4_000_000 {
+            return None;
+        }
+        Some((
+            raster(&layout, layout.ink)?.ink_bounds()?,
+            layout.font,
+            layout.ink.h,
+        ))
+    }
+
     fn font_px(&self) -> i32 {
         self.style.font.clamp(8, 256)
     }

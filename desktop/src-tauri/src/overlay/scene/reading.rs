@@ -152,29 +152,37 @@ impl Scene<'_> {
     pub fn has_selected_input(&self) -> bool {
         self.selected_text().is_some()
     }
-    pub(crate) fn selected_payload(&self) -> Option<crate::plugins::image::SelectedText> {
-        let layer = self.reading.as_ref()?;
-        let sel = layer.selection.as_ref()?;
-        let crop = self.board.crop()?;
-        let (mut left, mut top, mut right, mut bottom) =
-            (crop.right(), crop.bottom(), crop.x, crop.y);
+    pub(super) fn selected_lines(&self) -> Vec<Area> {
+        let Some(layer) = &self.reading else {
+            return vec![];
+        };
+        let Some(sel) = &layer.selection else {
+            return vec![];
+        };
+        let mut lines: Vec<Area> = vec![];
+        let mut last = None;
         for run in &layer.runs {
             let x = run.x(sel.start);
             let end = run.x(sel.end);
             if x >= end {
                 continue;
             }
-            left = left.min(x);
-            right = right.max(end);
-            top = top.min(run.area.y);
-            bottom = bottom.max(run.area.bottom());
+            let area = Area::new(x, run.area.y, end - x, run.area.height);
+            if let Some(line) = lines.last_mut().filter(|_| last == Some(run.line)) {
+                *line = line.union(area);
+            } else {
+                lines.push(area);
+                last = Some(run.line);
+            }
         }
-        if left >= right || top >= bottom {
-            return None;
-        }
+        lines
+    }
+    pub(crate) fn selected_payload(&self) -> Option<crate::plugins::image::SelectedText> {
+        let crop = self.board.crop()?;
+        let area = self.selected_lines().into_iter().reduce(Area::union)?;
         Some(crate::plugins::image::SelectedText {
-            text: layer.text[sel.clone()].to_owned(),
-            area: [left - crop.x, top - crop.y, right - left, bottom - top],
+            text: self.selected_text()?.to_owned(),
+            area: [area.x - crop.x, area.y - crop.y, area.width, area.height],
         })
     }
     pub(super) fn selected_text(&self) -> Option<&str> {
