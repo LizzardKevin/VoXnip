@@ -1,5 +1,6 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
+import { version as agentVersion } from '../../plugins/qwen/plugin.json'
 import { Section } from './controls'
 import { SettingsSheet } from './plugin-settings'
 import { useMatches } from './search'
@@ -36,6 +37,8 @@ export function Market(){
   useEffect(()=>{invoke('bundled_plugins').then(local)},[invoke])
   const installed=id=>plugins.find(p=>p.official&&p.id==='org.voxnip.'+id)
   const [name,icon,summary,hint]=entries[selected]||[]
+  const current=installed(selected)
+  const upgrade=current && selected==='qwen' && agentVersion.localeCompare(current.version,'en',{numeric:true})>0
   function close(){
     if(progress!==null){invoke('cancel_plugin_fetch');return}
     problem('')
@@ -68,7 +71,8 @@ export function Market(){
         <strong>{t(summary)}</strong>
         <p>{t(hint)}</p>
         {error&&<p role="alert">{t(error)}</p>}
-        {installed(selected)?<b>{t('已安装')} · {installed(selected).version}</b>:
+        {current&&<b>{t('已安装')} · {current.version}{upgrade&&' → '+agentVersion}</b>}
+        {current&&!upgrade?null:
         progress!==null?<><progress value={progress} max="100"/><button className="quiet" onClick={close}>{t('取消')}</button></>:
         <div className="market-actions">
           {bundled.includes(selected)&&<button className="quiet" disabled={busy} onClick={()=>download(true)}>{t('从本地包安装')}</button>}
