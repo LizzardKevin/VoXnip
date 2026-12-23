@@ -9,7 +9,7 @@
     "es": "VoXnip Agent",
     "ko": "VoXnip Agent"
   },
-  "version": "0.1.2",
+  "version": "0.1.1",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"
