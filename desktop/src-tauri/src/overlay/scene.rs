@@ -611,6 +611,8 @@ impl<'a> Scene<'a> {
             .then_some(self.snap_time + SNAP),
             self.hold_deadline(),
             self.next_ink(now),
+            (self.options.editor.motion && self.picker.as_ref().is_some_and(|p| p.animating()))
+                .then_some(now + Duration::from_millis(15)),
             self.input.as_ref().and_then(|i| i.next_blink(now)),
             (self.assist.checking() || self.assist.busy()).then_some(now + POLL),
             (self.assist.recording() || self.compact_fade.is_some())
@@ -622,6 +624,9 @@ impl<'a> Scene<'a> {
     }
 
     pub fn tick(&mut self) {
+        if let Some(picker) = &mut self.picker {
+            self.dirty |= picker.tick();
+        }
         if self.playback.is_some() {
             self.tick_playback();
             return;

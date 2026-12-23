@@ -84,13 +84,14 @@ function GlassDrop({hue, rgb}) {
 }
 
 export function ColorPicker({value,apply,close}){
-  const {t,invoke}=useHub()
+  const {t,invoke,values}=useHub()
   const dialog=useRef(null)
   const [recent,setRecent]=useState([])
   const [color,set]=useState(()=>split(value))
   const [code,edit]=useState(value)
   const {h,s,l}=color
   const rgb=combine(color)
+  const changed=rgb!==value.toLowerCase()
   const update=c=>{ set(c);edit(combine(c)) }
   useLayoutEffect(()=>{
     const panel=dialog.current
@@ -98,9 +99,11 @@ export function ColorPicker({value,apply,close}){
     invoke('recent_colors').then(list=>setRecent(list.map(hex)))
     return ()=>panel.close()
   },[invoke])
-  function accept(v){
-    invoke('remember_color',{color:parseInt(v.slice(1),16)})
-    apply(v)
+  function accept(){
+    if(changed) {
+      invoke('remember_color',{color:parseInt(rgb.slice(1),16)})
+      apply(rgb)
+    }
     close()
   }
   function angle(e){
@@ -113,11 +116,18 @@ export function ColorPicker({value,apply,close}){
     ['L','亮度',l,'linear-gradient(90deg,#000,hsl('+h+' '+s+'% 50%),#fff)']
   ]
   return <dialog ref={dialog} className="plugin-dialog color-pop" aria-label={t('自定义颜色')}
-    style={{'--chosen':rgb}} onCancel={e=>{e.preventDefault();close()}}
-    onPointerDown={e=>{if(e.target!==dialog.current)return
+    style={{'--chosen':rgb}} onCancel={e=>{e.preventDefault();e.stopPropagation();close()}}
+    onContextMenu={e=>{e.preventDefault();e.stopPropagation();close()}}
+    onPointerDownCapture={e=>{
+      if(e.button===2){e.preventDefault();e.stopPropagation();close();return}
+      if(e.target!==dialog.current)return
       const rect=e.currentTarget.getBoundingClientRect()
       if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)close()}}
-    onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();accept(rgb)}}}>
+    onKeyDown={e=>{
+      e.stopPropagation()
+      if(e.key==='Escape'){e.preventDefault();if(!e.repeat)close()}
+      if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();accept()}
+    }}>
     <div className="hue-dial" role="slider" aria-label={t('色相')} tabIndex={0}
       aria-valuenow={Math.round(h)} aria-valuemin={0} aria-valuemax={360}
       onKeyDown={e=>{
@@ -129,7 +139,7 @@ export function ColorPicker({value,apply,close}){
       <GlassDrop hue={h} rgb={rgb}/>
       <span aria-hidden="true" className="hue-handle" style={{transform:'rotate('+h+'deg) translateY(-54px)'}}/>
     </div>
-    <button className="apply-ink" aria-label={t('完成')} title={t('完成')} onClick={()=>accept(rgb)}/>
+
     <div className="ink-options">
       <div><input aria-label="HEX" value={code.toUpperCase()} maxLength={7} spellCheck={false} onFocus={e=>e.target.select()}
         onBlur={()=>edit(rgb)} onChange={e=>{
@@ -137,12 +147,13 @@ export function ColorPicker({value,apply,close}){
           edit(text)
           if(/^#?[0-9a-f]{6}$/i.test(text))set(split('#'+text.slice(-6)))
         }}/>
-        <button aria-label={t('取消')} onClick={close}><I name="X" size={15}/></button>
+        <button className="apply-ink" data-changed={changed} data-animate={values.motion!==false}
+          aria-label={t(changed?'完成':'取消')} onClick={accept}/>
       </div>
       {sliders.map(([id,label,v,track])=><label key={id} title={t(label)}>{id}<input type="range" min="0" max="100" step="0.1" aria-label={t(label)} value={v}
         style={{'--track':track}} onChange={e=>update({...color,[id.toLowerCase()]:e.target.valueAsNumber})}/></label>)}
       <div className="ink-recent" aria-label={t('最近颜色')}>
-        {Array.from({length:10},(_,i)=>recent[i]?<button key={i} title={recent[i]} aria-label={recent[i]} style={{background:recent[i]}} onClick={()=>accept(recent[i])}/>:<i key={i}/>)}
+        {Array.from({length:10},(_,i)=>recent[i]?<button key={i} title={recent[i]} aria-label={recent[i]} style={{background:recent[i]}} onClick={()=>update(split(recent[i]))}/>:<i key={i}/>)}
       </div>
     </div>
   </dialog>

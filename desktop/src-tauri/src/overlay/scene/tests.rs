@@ -896,7 +896,13 @@ fn custom_palette_is_transient_until_the_user_applies_a_color() {
             pixels
         };
         let before = render(s);
-        for accept in [false, true] {
+        let (mut frame, _) = crate::overlay::graphics::tests::fixture(s.bounds());
+        for (event, accept) in [
+            (WM_RBUTTONDOWN, false),
+            (WM_KEYDOWN, false),
+            (WM_LBUTTONDOWN, false),
+            (WM_LBUTTONDOWN, true),
+        ] {
             s.command(Cmd::Palette).unwrap();
             let picker = s.picker.as_mut().unwrap();
             let area = picker.panel;
@@ -905,14 +911,52 @@ fn custom_palette_is_transient_until_the_user_applies_a_color() {
                 .offset(picker.screen.px(76), picker.screen.px(25));
             picker.press(at);
             picker.release();
+            let preview = picker.rgb;
+            assert_ne!(preview, original);
+            let target = if accept {
+                area.pos()
+                    .offset(picker.screen.px(287), picker.screen.px(21))
+            } else {
+                Point(0, 0)
+            };
+            let msg = MSG {
+                message: event,
+                wParam: VK_ESCAPE as usize,
+                lParam: ((target.1 as isize) << 16) | target.0 as isize,
+                ..Default::default()
+            };
             assert_eq!(s.board.style().color, original);
             assert_eq!(render(s), before);
-            s.close_picker(accept.then_some(0x175ea9));
+            assert_eq!(
+                unsafe { crate::overlay::dispatch(s, &mut frame, null_mut(), &msg) }.unwrap(),
+                Next::Stay
+            );
             assert!(s.picker.is_none());
             assert_eq!(
                 s.board.style().color,
-                if accept { 0x175ea9 } else { original }
+                if accept { preview } else { original }
             );
         }
     });
+}
+
+#[test]
+fn next_color_uses_the_same_style_as_the_next_stroke() {
+    with_scene(|s| {
+        s.pointer = Point(400, 300);
+        s.board.choose(ToolId::High, Variant::Plain);
+        s.set(Param::Width(30));
+        s.set(Param::Color(0x50c8b0));
+        let tip = s.brush_tip().unwrap();
+        assert_eq!((tip.diameter, tip.color), (Some(30), Some(0x50c8b0)));
+        s.board.choose(ToolId::Blur, Variant::Plain);
+        s.set(Param::Width(14));
+        let tip = s.brush_tip().unwrap();
+        assert_eq!((tip.diameter, tip.color), (Some(42), None));
+        s.board.choose(ToolId::Count, Variant::Text);
+        let tip = s.brush_tip().unwrap();
+        assert_eq!(tip.diameter, None);
+        s.board.begin(s.pointer, 0);
+        assert_eq!(tip.color, Some(s.board.showing().unwrap().style.color));
+    })
 }

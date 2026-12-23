@@ -88,6 +88,17 @@ fn stroke(mut path: Path, width: f32, dash: bool) -> Option<Path> {
     )
 }
 
+impl Tool {
+    pub(crate) fn brush_diameter(self, width: i32) -> i32 {
+        let width = width.max(1);
+        if matches!(self, Self::Mosaic | Self::Blur | Self::Cover) {
+            3 * width
+        } else {
+            width
+        }
+    }
+}
+
 impl Mark {
     pub(super) fn area(&self) -> Rect {
         Rect {
@@ -100,7 +111,7 @@ impl Mark {
 
     pub(super) fn outline(&self) -> Option<Path> {
         let s = &self.style;
-        let width = s.width.max(1) as f32;
+        let width = self.tool.brush_diameter(s.width) as f32;
         match self.tool {
             Tool::Arrow | Tool::Polyline => self.arrow(width, true),
             Tool::Rect | Tool::Ellipse => {
@@ -131,7 +142,7 @@ impl Mark {
                     rect_path(self.area(), 0.0)
                 } else {
                     // Smoothing a corner could miss the very pixels the pointer crossed.
-                    self.brush(3.0 * width, Smooth::Off, false)
+                    self.brush(width, Smooth::Off, false)
                 }
             }
             Tool::Count | Tool::Text => None,

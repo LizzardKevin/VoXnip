@@ -1,5 +1,6 @@
 //! The frozen source is immutable after opening a session. Tools and guides
 //! are drawn on a separate DIB. Preview and export share one flattened crop.
+pub(super) mod cursor;
 mod damage;
 mod gpu;
 mod lenses;

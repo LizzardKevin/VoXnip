@@ -249,7 +249,10 @@ fn native_palette_preserves_recent_colors_on_glass() {
         dpi: 144,
         ..Screen::test()
     };
-    let mut picker = Picker::new(Point(151, 14), screen, 0xf4e852);
+    let mut picker = Picker::new(Point(151, 14), screen, 0xf4e853);
+    picker.recent = vec![0xf4e852];
+    picker.press(picker.panel.pos().offset(screen.px(169), screen.px(108)));
+    options.editor.motion = false;
     picker.recent = vec![
         0xfa736d, 0xffb574, 0xffde72, 0xaff590, 0x71e5bd, 0x77bdfa, 0xae99f2, 0xeb92c3, 0xffffff,
         0x20252d,

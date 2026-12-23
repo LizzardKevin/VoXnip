@@ -317,7 +317,8 @@ fn run(
         if !session.activate() {
             return Ok(());
         }
-        SetCursor(LoadCursorW(null_mut(), IDC_CROSS));
+        let mut cursor = graphics::cursor::CursorCache::default();
+        cursor.show(&scene);
         frame.first_frame(hwnd, &scene)?;
         SetForegroundWindow(hwnd);
         SetFocus(hwnd);
@@ -485,6 +486,9 @@ fn run(
                 continue;
             }
             let next = dispatch(&mut scene, &mut frame, hwnd, &msg)?;
+            if msg.message == WM_MOUSEMOVE || scene.dirty {
+                cursor.show(&scene);
+            }
             if scene.dirty {
                 frame.invalidate(hwnd);
                 scene.dirty = false;
@@ -787,7 +791,6 @@ unsafe fn dispatch(
         let action = match msg.message {
             WM_MOUSEMOVE => {
                 s.dirty |= picker.move_to(point);
-                SetCursor(LoadCursorW(null_mut(), IDC_ARROW));
                 Action::Stay
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
@@ -813,7 +816,7 @@ unsafe fn dispatch(
             WM_RBUTTONDOWN | WM_CANCELMODE => Action::Cancel,
             WM_KEYDOWN | WM_SYSKEYDOWN | crate::shortcuts::PRESELECT => match msg.wParam as u16 {
                 VK_ESCAPE => Action::Cancel,
-                VK_RETURN => Action::Apply(picker.rgb),
+                VK_RETURN => picker.confirm(),
                 _ => Action::Stay,
             },
             WM_CLOSE if msg.hwnd == hwnd => return Ok(Next::Cancel),
@@ -916,7 +919,6 @@ unsafe fn dispatch(
             let p = button();
             s.ink_motion(p, msg.time, false);
             s.move_to(p);
-            SetCursor(LoadCursorW(null_mut(), s.cursor()));
         }
         WM_LBUTTONUP => {
             let p = button();

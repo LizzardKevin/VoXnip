@@ -191,7 +191,7 @@ impl Board {
         (!matches!(self.tools.id, ToolId::Move | ToolId::Erase)).then(|| self.tools.kind())
     }
 
-    pub(super) fn next_style(&self) -> Cow<'_, Style> {
+    pub(in crate::overlay) fn next_style(&self) -> Cow<'_, Style> {
         let mut style = Cow::Borrowed(self.tools.current());
         if let Some(color) = self.tools.note_color(self.doc.marks()) {
             style.to_mut().color = color;

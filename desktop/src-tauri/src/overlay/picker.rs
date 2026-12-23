@@ -5,7 +5,11 @@ use super::{
     toolbar::Icon,
     Options,
 };
-use std::f32::consts::TAU;
+use std::{
+    f32::consts::TAU,
+    time::{Duration, Instant},
+};
+const TRANSITION: Duration = Duration::from_millis(235);
 
 #[derive(Clone, Copy)]
 enum Drag {
@@ -27,6 +31,8 @@ pub(super) struct Picker {
     s: f32,
     l: f32,
     pub rgb: u32,
+    original: u32,
+    transition: Option<Instant>,
     pub(super) recent: Vec<u32>,
     drag: Option<Drag>,
 }
@@ -58,10 +64,38 @@ impl Picker {
             s: s as f32 / 100.,
             l: l as f32 / 100.,
             rgb: color,
+            original: color,
+            transition: None,
             recent: crate::colors::recent_colors(),
             drag: None,
         }
     }
+    fn set_preview(&mut self, color: u32) {
+        if (color != self.original) != (self.rgb != self.original) {
+            self.transition = Some(Instant::now());
+        }
+        self.rgb = color;
+    }
+    pub fn confirm(&self) -> Action {
+        if self.rgb == self.original {
+            Action::Cancel
+        } else {
+            Action::Apply(self.rgb)
+        }
+    }
+    pub fn animating(&self) -> bool {
+        self.transition.is_some()
+    }
+    pub fn tick(&mut self) -> bool {
+        let Some(start) = self.transition else {
+            return false;
+        };
+        if start.elapsed() >= TRANSITION {
+            self.transition = None
+        }
+        true
+    }
+
     fn at(&self, x: i32, y: i32) -> Point {
         self.panel
             .pos()
@@ -72,17 +106,25 @@ impl Picker {
     }
     pub fn press(&mut self, p: Point) -> Action {
         let px = |v| self.screen.px(v);
-        if !self.panel.contains(p) || self.at(287, 21).close(p, px(13)) {
+        if !self.panel.contains(p) {
             return Action::Cancel;
+        }
+        if self.at(287, 21).close(p, px(13)) {
+            return self.confirm();
         }
         let Point(x, y) = p.minus(self.at(76, 80));
         let radius = (x as f32).hypot(y as f32);
         if radius <= px(42) as f32 {
-            return Action::Apply(self.rgb);
+            return Action::Stay;
         }
         for (i, &color) in self.recent.iter().enumerate() {
             if self.swatch(i).close(p, px(12)) {
-                return Action::Apply(color);
+                let (h, s, l) = paint::hsl(color);
+                self.h = h as f32 / 360.;
+                self.s = s as f32 / 100.;
+                self.l = l as f32 / 100.;
+                self.set_preview(color);
+                return Action::Stay;
             }
         }
         self.drag = if radius <= px(68) as f32 {
@@ -117,7 +159,7 @@ impl Picker {
             Drag::Sat => self.s = value,
             Drag::Light => self.l = value,
         }
-        self.rgb = rgb(self.h, self.s, self.l);
+        self.set_preview(rgb(self.h, self.s, self.l));
         true
     }
 
@@ -205,6 +247,48 @@ impl Picker {
         );
     }
 
+    fn draw_confirmation(&self, c: &mut Palette<'_>, o: &Options, ink: u32) {
+        let changed = self.rgb != self.original;
+        let t = if o.editor.motion {
+            self.transition.map_or(1., |start| {
+                (start.elapsed().as_secs_f32() / TRANSITION.as_secs_f32()).min(1.)
+            })
+        } else {
+            1.
+        };
+        let ease = 1. - (1. - t).powi(3);
+        let progress = if changed { ease } else { 1. - ease };
+        let bounce = 1. + 0.19 * (t * TAU - 1.3).sin() * (1. - t) * t * 4.;
+        let scale = self.screen.dpi as f32 / 96. * bounce;
+        let center = self.at(287, 21);
+        let side = self.screen.px(14);
+        let mix = |a: f32, b: f32| a + (b - a) * progress;
+        let color = paint::mix(ink, o.accent, (progress * 256.) as u32);
+        // The two strokes join at the low point of the check as the cross opens.
+        c.gradient(
+            Area::new(center.0 - side, center.1 - side, side * 2, side * 2),
+            |x, y| {
+                let x = (x - center.0) as f32 / scale;
+                let y = (y - center.1) as f32 / scale;
+                let segment = |ax: f32, ay: f32, bx: f32, by: f32| {
+                    let (dx, dy) = (bx - ax, by - ay);
+                    let u = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+                    (x - ax - dx * u).hypot(y - ay - dy * u)
+                };
+                let a = segment(mix(-4.5, -6.), mix(-4.5, 0.), mix(4.5, -2.), mix(4.5, 4.));
+                let b = segment(mix(-4.5, -2.), mix(4.5, 4.), mix(4.5, 6.), mix(-4.5, -4.));
+                let edge = (mix(0.85, 1.45) - a.min(b)) * scale;
+                let alpha = (edge + 0.5).clamp(0., 1.);
+                let shade = (edge + 1.5).clamp(0., 1.) * progress * 0.38;
+                let opacity = alpha + (1. - alpha) * shade;
+                (
+                    paint::mix(0x111827, color, (256. * alpha / opacity.max(0.001)) as u32),
+                    opacity,
+                )
+            },
+        );
+    }
+
     pub fn draw(&self, c: &mut Palette<'_>, o: &Options) {
         let px = |n| self.screen.px(n);
         let ink = if o.dark { 0xf6f9ff } else { 0x152030 };
@@ -239,7 +323,7 @@ impl Picker {
             px(14),
             ink,
         );
-        c.icon(Icon::X, self.at(287, 21), px(15), ink, ink);
+        self.draw_confirmation(c, o, ink);
         for (name, y, value) in [("S", 49, self.s), ("L", 76, self.l)] {
             let start = self.at(176, y);
             c.label(
@@ -303,6 +387,7 @@ mod tests {
             screen.dpi = dpi;
             let mut picker = Picker::new(Point(1919, 1079), screen, 0xffffff);
             assert_eq!(picker.panel.intersection(screen.work), Some(picker.panel));
+            assert!(matches!(picker.press(picker.at(287, 21)), Action::Cancel));
             assert!(matches!(picker.press(picker.at(76, 25)), Action::Stay));
             assert_eq!(picker.rgb, 0xff0000);
             picker.release();
@@ -316,9 +401,16 @@ mod tests {
             picker.release();
             picker.recent = vec![0x123456; 10];
             assert!(matches!(
-                picker.press(picker.swatch(9)),
+                picker.press(picker.at(287, 21)),
+                Action::Apply(0xff0000)
+            ));
+            assert!(matches!(picker.press(picker.swatch(9)), Action::Stay));
+            assert!(matches!(
+                picker.press(picker.at(287, 21)),
                 Action::Apply(0x123456)
             ));
+            picker = Picker::new(Point(1919, 1079), screen, 0xff0000);
+            picker.recent = vec![0x123456; 10];
             assert!(matches!(picker.press(Point(0, 0)), Action::Cancel));
             for dark in [true, false] {
                 for glass in [true, false] {

@@ -90,7 +90,49 @@ impl Scene<'_> {
         self.board.touch();
     }
 
+    pub(in crate::overlay) fn brush_tip(&self) -> Option<crate::overlay::graphics::cursor::Tip> {
+        use crate::overlay::graphics::cursor::Tip;
+        if !self.board.crop()?.contains(self.pointer)
+            || self.ui.pick.is_some()
+            || self.over_panel(self.pointer)
+            || self.ui.pair.is_some()
+            || self.processing.is_some()
+            || self.review.is_some()
+            || self.playback.is_some()
+            || self.working.is_some()
+            || !matches!(
+                self.drag,
+                Drag::Idle | Drag::Stroke { .. } | Drag::Vertex { .. }
+            )
+            || matches!(
+                self.board.tools.id,
+                ToolId::Move | ToolId::Erase | ToolId::Text
+            )
+        {
+            return None;
+        }
+        let tool = self.board.tools.kind();
+        let next = self.board.next_style();
+        let style = self.board.showing().map_or(next.as_ref(), |m| &m.style);
+        let mask = matches!(tool, Tool::Mosaic | Tool::Blur | Tool::Cover);
+        let round = mask || tool == Tool::High;
+        if mask && self.board.showing().is_some_and(|m| m.points.is_empty()) {
+            return None;
+        }
+        Some(Tip {
+            diameter: round.then(|| tool.brush_diameter(style.width)),
+            color: (!mask).then_some(style.color),
+            dpi: self.monitor.dpi,
+        })
+    }
+
     pub fn cursor(&self) -> *const u16 {
+        if self.picker.is_some() || self.ring_active() {
+            return IDC_ARROW;
+        }
+        if matches!(self.drag, Drag::Stroke { .. }) {
+            return IDC_CROSS;
+        }
         let p = self.pointer;
         if self.hover.is_some() {
             return IDC_HAND;
