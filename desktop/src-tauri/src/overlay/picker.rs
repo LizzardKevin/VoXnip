@@ -110,12 +110,16 @@ impl Picker {
             return Action::Cancel;
         }
         if self.at(287, 21).close(p, px(13)) {
-            return self.confirm();
+            return Action::Cancel;
         }
         let Point(x, y) = p.minus(self.at(76, 80));
         let radius = (x as f32).hypot(y as f32);
         if radius <= px(42) as f32 {
-            return Action::Stay;
+            return if self.rgb == self.original {
+                Action::Stay
+            } else {
+                self.confirm()
+            };
         }
         for (i, &color) in self.recent.iter().enumerate() {
             if self.swatch(i).close(p, px(12)) {
@@ -257,36 +261,16 @@ impl Picker {
             1.
         };
         let ease = 1. - (1. - t).powi(3);
-        let progress = if changed { ease } else { 1. - ease };
-        let bounce = 1. + 0.19 * (t * TAU - 1.3).sin() * (1. - t) * t * 4.;
-        let scale = self.screen.dpi as f32 / 96. * bounce;
-        let center = self.at(287, 21);
-        let side = self.screen.px(14);
-        let mix = |a: f32, b: f32| a + (b - a) * progress;
-        let color = paint::mix(ink, o.accent, (progress * 256.) as u32);
-        // The two strokes join at the low point of the check as the cross opens.
-        c.gradient(
-            Area::new(center.0 - side, center.1 - side, side * 2, side * 2),
-            |x, y| {
-                let x = (x - center.0) as f32 / scale;
-                let y = (y - center.1) as f32 / scale;
-                let segment = |ax: f32, ay: f32, bx: f32, by: f32| {
-                    let (dx, dy) = (bx - ax, by - ay);
-                    let u = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
-                    (x - ax - dx * u).hypot(y - ay - dy * u)
-                };
-                let a = segment(mix(-4.5, -6.), mix(-4.5, 0.), mix(4.5, -2.), mix(4.5, 4.));
-                let b = segment(mix(-4.5, -2.), mix(4.5, 4.), mix(4.5, 6.), mix(-4.5, -4.));
-                let edge = (mix(0.85, 1.45) - a.min(b)) * scale;
-                let alpha = (edge + 0.5).clamp(0., 1.);
-                let shade = (edge + 1.5).clamp(0., 1.) * progress * 0.38;
-                let opacity = alpha + (1. - alpha) * shade;
-                (
-                    paint::mix(0x111827, color, (256. * alpha / opacity.max(0.001)) as u32),
-                    opacity,
-                )
-            },
-        );
+        c.icon(Icon::X, self.at(287, 21), self.screen.px(15), ink, ink);
+        if changed {
+            let size = (self.screen.px(34) as f32
+                * ease
+                * (1. + 0.16 * (t * TAU - 1.3).sin() * (1. - t))) as i32;
+            if size > 1 {
+                let color = paint::contrast(self.rgb);
+                c.icon(Icon::Check, self.at(76, 80), size, color, color);
+            }
+        }
     }
 
     pub fn draw(&self, c: &mut Palette<'_>, o: &Options) {
@@ -399,17 +383,19 @@ mod tests {
             picker.release();
             picker.press(picker.at(76, 25));
             picker.release();
+            assert!(matches!(picker.press(picker.at(287, 21)), Action::Cancel));
             picker.recent = vec![0x123456; 10];
             assert!(matches!(
-                picker.press(picker.at(287, 21)),
+                picker.press(picker.at(76, 80)),
                 Action::Apply(0xff0000)
             ));
             assert!(matches!(picker.press(picker.swatch(9)), Action::Stay));
             assert!(matches!(
-                picker.press(picker.at(287, 21)),
+                picker.press(picker.at(76, 80)),
                 Action::Apply(0x123456)
             ));
             picker = Picker::new(Point(1919, 1079), screen, 0xff0000);
+            assert!(matches!(picker.press(picker.at(287, 21)), Action::Cancel));
             picker.recent = vec![0x123456; 10];
             assert!(matches!(picker.press(Point(0, 0)), Action::Cancel));
             for dark in [true, false] {

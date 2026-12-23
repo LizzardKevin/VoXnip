@@ -145,7 +145,8 @@ async function test() {
                 if (window.modelError) throw window.modelError
                 return
               }
-              case 'fetch_agent':
+              case 'bundled_plugins': return ['qwen','recognition','translate','redact','stitch']
+              case 'fetch_official':
                 args.events.onmessage(50)
                 if (window.fetchError) throw window.fetchError
                 return {info:window.file, digest:window.file.id + '@' + window.file.version}
@@ -763,16 +764,17 @@ async function test() {
     await page.locator('.ring-options select').first().selectOption('color')
     await click('.ring-color')
     await page.locator('.color-pop input[aria-label=HEX]').fill('#315fac')
-    await page.locator('.ink-options .apply-ink[data-changed=true]').waitFor()
+    await page.locator('.apply-ink[data-changed=true] svg').waitFor()
     assert.equal(await page.locator('.hue-dial canvas').count(),1)
     assert.equal(await page.locator('.hue-handle').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(255, 255, 255)')
     await click('.apply-ink')
-    for(const cancel of ['right','outside','esc']){
+    for(const cancel of ['right','outside','esc','x']){
       await click('.ring-color')
       await page.locator('.apply-ink[data-changed=false]').waitFor()
       await page.locator('.color-pop input[aria-label=HEX]').fill('#00dd98')
       await page.locator('.apply-ink[data-changed=true]').waitFor()
-      if(cancel==='right') await page.locator('.hue-dial').click({button:'right'})
+      if(cancel==='x') await click('.dismiss-ink')
+      if(cancel==='right') await page.locator('.apply-ink').click({button:'right'})
       if(cancel==='outside') await page.mouse.click(20,20)
       if(cancel==='esc') await page.keyboard.press('Escape')
       await page.locator('.color-pop').waitFor({state:'detached'})
@@ -954,10 +956,18 @@ async function test() {
     assert.equal(await agentNav.count(), 0)
     await file(agent)
     await page.evaluate(() => {window.fetchError = 'agentUnpublished'})
+    assert.equal(await page.locator('.market-tile').count(),5)
+    for(const id of ['recognition','translate','redact','stitch']){
+      await click('[data-market="'+id+'"]')
+      await page.getByRole('button',{name:'从本地包安装'}).waitFor()
+      await page.locator('[data-market-install]').waitFor()
+      await page.keyboard.press('Escape')
+    }
     await click('[data-action="get-agent"]')
+    await click('[data-market-install]')
     await page.getByText('暂未发布，请导入离线插件包').waitFor()
     await page.evaluate(() => {window.fetchError = null; window.modelError = 'runtimeTerms'})
-    await click('[data-action="get-agent"]')
+    await click('[data-market-install]')
     await dialogAction('preview')
     await agentNav.click()
     await page.locator('[data-model-state=runtimeTerms]').waitFor()

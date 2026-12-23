@@ -2,6 +2,14 @@ import { tr } from '../../prototype/locale'
 import { pluginLabels } from './plugin-labels'
 import { historyLabels } from './history-labels'
 const local = {
+  官方插件市场:['Official plugins','Extensions officielles','公式プラグイン','Complementos oficiales','공식 플러그인'],
+  从本地包安装:['Install local package','Installer le paquet local','ローカルからインストール','Instalar paquete local','로컬 패키지 설치'],
+  综合识别:['Recognition','Reconnaissance','認識','Reconocimiento','통합 인식'],
+  已安装:['Installed','Installé','インストール済み','Instalado','설치됨'],
+  '精简、纠错、翻译和分析选区':['Shorten, proofread, translate and analyze selections','Résumer, corriger, traduire et analyser','要約・校正・翻訳・範囲の分析','Resumir, corregir, traducir y analizar','요약, 교정, 번역 및 영역 분석'],
+  直接翻译截图或选中的文字:['Translate a capture or selected text','Traduire une capture ou du texte sélectionné','画像や選択した文字を翻訳','Traducir capturas o texto seleccionado','캡처나 선택한 텍스트 번역'],
+  识别并遮挡敏感信息:['Find and mask sensitive information','Détecter et masquer les données sensibles','機密情報を検出して隠す','Detectar y ocultar datos sensibles','민감한 정보 감지 및 가리기'],
+  '横向、纵向或网格拼接图片':['Join images in rows, columns or grids','Assembler en ligne, colonne ou grille','横・縦・グリッドで画像を結合','Combinar en filas, columnas o cuadrículas','가로, 세로 또는 격자로 이미지 결합'],
   色相: ['Hue','Teinte','色相','Tono','색상'],
   饱和度: ['Saturation','Saturation','彩度','Saturación','채도'],
   亮度: ['Lightness','Luminosité','明度','Luminosidad','명도'],

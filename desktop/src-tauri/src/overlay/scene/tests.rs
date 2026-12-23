@@ -915,7 +915,7 @@ fn custom_palette_is_transient_until_the_user_applies_a_color() {
             assert_ne!(preview, original);
             let target = if accept {
                 area.pos()
-                    .offset(picker.screen.px(287), picker.screen.px(21))
+                    .offset(picker.screen.px(76), picker.screen.px(80))
             } else {
                 Point(0, 0)
             };

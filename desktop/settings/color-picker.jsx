@@ -92,6 +92,8 @@ export function ColorPicker({value,apply,close}){
   const {h,s,l}=color
   const rgb=combine(color)
   const changed=rgb!==value.toLowerCase()
+  const [r,g,b]=rgb.slice(1).match(/../g).map(n=>parseInt(n,16))
+  const contrast=r*299+g*587+b*114>=154000?'#112132':'white'
   const update=c=>{ set(c);edit(combine(c)) }
   useLayoutEffect(()=>{
     const panel=dialog.current
@@ -140,6 +142,10 @@ export function ColorPicker({value,apply,close}){
       <span aria-hidden="true" className="hue-handle" style={{transform:'rotate('+h+'deg) translateY(-54px)'}}/>
     </div>
 
+    <button className="apply-ink" disabled={!changed} data-changed={changed} data-animate={values.motion!==false}
+      style={{color:contrast}} aria-label={t('完成')} onClick={accept}>
+      {changed&&<I name="Check" size={34}/>}
+    </button>
     <div className="ink-options">
       <div><input aria-label="HEX" value={code.toUpperCase()} maxLength={7} spellCheck={false} onFocus={e=>e.target.select()}
         onBlur={()=>edit(rgb)} onChange={e=>{
@@ -147,8 +153,7 @@ export function ColorPicker({value,apply,close}){
           edit(text)
           if(/^#?[0-9a-f]{6}$/i.test(text))set(split('#'+text.slice(-6)))
         }}/>
-        <button className="apply-ink" data-changed={changed} data-animate={values.motion!==false}
-          aria-label={t(changed?'完成':'取消')} onClick={accept}/>
+        <button className="dismiss-ink" aria-label={t('取消')} onClick={close}><I name="X" size={15}/></button>
       </div>
       {sliders.map(([id,label,v,track])=><label key={id} title={t(label)}>{id}<input type="range" min="0" max="100" step="0.1" aria-label={t(label)} value={v}
         style={{'--track':track}} onChange={e=>update({...color,[id.toLowerCase()]:e.target.valueAsNumber})}/></label>)}

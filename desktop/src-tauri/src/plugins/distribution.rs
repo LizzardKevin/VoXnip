@@ -1,4 +1,4 @@
-//! Only the signed Agent release may enter the one-click install flow.
+//! Only explicitly listed, officially signed plugins enter the market.
 use super::{access, component_file, Info, Preview};
 use std::{
     fs,
@@ -11,11 +11,79 @@ use std::{
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-const ASSET: &str = concat!(
-    "VoXnip-Agent-llama3-",
-    env!("AGENT_VERSION"),
-    "-windows-x64.vxplugin"
-);
+const CATALOG: [(&str, &str); 5] = [
+    (
+        "qwen",
+        concat!(
+            "VoXnip-Agent-llama3-",
+            env!("AGENT_VERSION"),
+            "-windows-x64.vxplugin"
+        ),
+    ),
+    (
+        "recognition",
+        concat!(
+            "VoXnip-Recognition-",
+            env!("CARGO_PKG_VERSION"),
+            "-windows-x64.vxplugin"
+        ),
+    ),
+    (
+        "translate",
+        concat!(
+            "VoXnip-Translate-",
+            env!("TRANSLATE_VERSION"),
+            "-windows-x64.vxplugin"
+        ),
+    ),
+    (
+        "redact",
+        concat!(
+            "VoXnip-Redact-",
+            env!("CARGO_PKG_VERSION"),
+            "-windows-x64.vxplugin"
+        ),
+    ),
+    (
+        "stitch",
+        concat!(
+            "VoXnip-Stitch-",
+            env!("CARGO_PKG_VERSION"),
+            "-windows-x64.vxplugin"
+        ),
+    ),
+];
+
+#[tauri::command]
+pub fn bundled_plugins() -> Vec<&'static str> {
+    let Ok(exe) = std::env::current_exe() else {
+        return vec![];
+    };
+    let dir = exe.with_file_name("plugins");
+    CATALOG
+        .iter()
+        .filter_map(|&(id, file)| present(&dir.join(file)).ok()?.then_some(id))
+        .collect()
+}
+
+fn matches_release(id: &str, info: &Info) -> bool {
+    if id == "qwen" {
+        return official_agent(info);
+    }
+    info.official
+        && info.signed
+        && !info.development
+        && info.format == 2
+        && info.key_id == "voxnip-release-1"
+        && info.id == format!("org.voxnip.{id}")
+        && info.capability == id
+        && info.version
+            == if id == "translate" {
+                env!("TRANSLATE_VERSION")
+            } else {
+                env!("CARGO_PKG_VERSION")
+            }
+}
 const LIMIT: u64 = 40 * 1024 * 1024;
 const INVALID: &str = "agentInvalid";
 const STORAGE: &str = "agentStorage";
@@ -82,7 +150,7 @@ impl Drop for Fetch {
 }
 
 #[tauri::command]
-pub fn cancel_agent_fetch() {
+pub fn cancel_plugin_fetch() {
     if let Ok(task) = ACTIVE.lock() {
         if let Some(sender) = task.as_ref() {
             let _ = sender.send(true);
@@ -106,6 +174,7 @@ fn present(path: &Path) -> Result<bool, String> {
 }
 
 fn inspect(
+    id: &str,
     path: PathBuf,
     task: &Fetch,
     events: &Channel<u8>,
@@ -121,7 +190,7 @@ fn inspect(
             "versionConflict" | "occupied" => code,
             _ => INVALID.into(),
         })?;
-        if !official_agent(&preview.info) {
+        if !matches_release(id, &preview.info) {
             return Err(INVALID.into());
         }
         let mut pending = pending.ok_or(INVALID)?;
@@ -134,15 +203,23 @@ fn inspect(
 }
 
 #[tauri::command]
-pub async fn fetch_agent(events: Channel<u8>) -> Result<Preview, String> {
+pub async fn fetch_official(
+    id: String,
+    local: bool,
+    events: Channel<u8>,
+) -> Result<Preview, String> {
+    let asset = CATALOG.iter().find(|(key, _)| *key == id).ok_or(INVALID)?.1;
     let task = Fetch::start()?;
     task.report(&events, 0)?;
     let bundled = std::env::current_exe()
         .map_err(|_| STORAGE)?
         .with_file_name("plugins")
-        .join(ASSET);
-    if present(&bundled)? {
-        return inspect(bundled.clone(), &task, &events, || Ok(bundled));
+        .join(asset);
+    if local {
+        if !present(&bundled)? {
+            return Err(STORAGE.into());
+        }
+        return inspect(&id, bundled.clone(), &task, &events, || Ok(bundled));
     }
     let root = component_file::root().ok_or(STORAGE)?;
     let downloads = root.join("downloads");
@@ -153,19 +230,19 @@ pub async fn fetch_agent(events: Channel<u8>) -> Result<Preview, String> {
             return Err(STORAGE.into());
         }
     }
-    let cache = downloads.join(ASSET);
+    let cache = downloads.join(asset);
     if present(&cache)? {
-        return inspect(cache.clone(), &task, &events, || Ok(cache));
+        return inspect(&id, cache.clone(), &task, &events, || Ok(cache));
     }
     let staged = task
         .interruptible(voxnip_updater::fetch_release_asset(
-            ASSET,
+            asset,
             &downloads,
             LIMIT,
             |n| task.report(&events, n - n / 10).is_ok(),
         ))
         .await?;
-    inspect(staged.to_path_buf(), &task, &events, || {
+    inspect(&id, staged.to_path_buf(), &task, &events, || {
         staged.persist_noclobber(&cache).map_err(|_| STORAGE)?;
         Ok(cache)
     })
@@ -175,6 +252,29 @@ pub async fn fetch_agent(events: Channel<u8>) -> Result<Preview, String> {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU8, Ordering};
+
+    #[test]
+    #[ignore = "requires isolated executable with signed sibling packages and an empty test profile"]
+    fn market_installs_all_official_packages() {
+        let profile = PathBuf::from(std::env::var_os("VOXNIP_MARKET_TEST").unwrap());
+        assert_eq!(component_file::root().unwrap(), profile.join("VoXnip"));
+        assert!(!profile.join("VoXnip").exists());
+        assert_eq!(bundled_plugins().len(), CATALOG.len());
+        tauri::async_runtime::block_on(async {
+            for (id, _) in CATALOG {
+                let preview = fetch_official(id.into(), true, Channel::new(|_| Ok(())))
+                    .await
+                    .unwrap();
+                assert!(matches_release(id, &preview.info));
+                assert!(!matches_release(
+                    if id == "qwen" { "redact" } else { "qwen" },
+                    &preview.info
+                ));
+                let rows = super::super::confirm_plugin(preview.digest).unwrap();
+                assert!(rows.iter().any(|p| p.id == preview.info.id && p.active));
+            }
+        });
+    }
 
     #[test]
     fn identity_requires_the_official_signed_agent() {
@@ -243,7 +343,7 @@ mod tests {
                 );
             }
             let request = async {
-                cancel_agent_fetch();
+                cancel_plugin_fetch();
                 std::future::pending::<Result<(), &'static str>>().await
             };
             let future = task.interruptible(request);

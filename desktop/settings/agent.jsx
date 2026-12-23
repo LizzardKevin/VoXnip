@@ -10,52 +10,13 @@ export const Plugins = createContext(null)
 export const isAgent = (p) => p.id === 'org.voxnip.qwen' && p.capability === 'compact'
   && p.format === 2 && p.protocol === 'agent-text/3' && p.official && p.signed && !p.development
 
-const errors = {
+export const downloadErrors = {
   agentUnpublished: '暂未发布，请导入离线插件包',
   agentNetwork: '下载失败，请检查网络后重试',
   agentRateLimited: '下载繁忙，请稍后重试',
   agentInvalid: '签名验证失败，请核对公钥和插件来源',
   agentStorage: '操作失败，请检查可用空间和组件文件',
   versionConflict: '版本冲突，请选择更新的版本',
-}
-
-export function AgentInstaller() {
-  const { t, invoke } = useHub()
-  const { plugins, show, busy, setBusy } = useContext(Plugins)
-  const [progress, report] = useState(null)
-  const [error, problem] = useState('')
-  async function fetch() {
-    const events = new window.__TAURI__.core.Channel()
-    events.onmessage = report
-    report(0)
-    problem('')
-    setBusy(true)
-    try {
-      const preview = await invoke('fetch_agent', { events })
-      if (!isAgent(preview.info)) throw 'agentInvalid'
-      show({ step: 'preview', ...preview, previous: plugins.find((p) => p.id === preview.info.id) })
-    } catch (e) {
-      if (e !== 'cancelled') problem(errors[e] || '插件操作失败，请重试')
-    } finally {
-      setBusy(false)
-      report(null)
-    }
-  }
-  return (
-    <Row label="VoXnip Agent" mark="Sparkles" keywords={['Qwen3.5', t('下载安装')]}
-      hint={t(error || '内置本地推理引擎，约 23 MB · 文字与视觉模型另下载')}>
-      {progress !== null ? (
-        <>
-          <progress value={progress} max="100" />
-          <button className="quiet" onClick={() => invoke('cancel_agent_fetch')}>{t('取消')}</button>
-        </>
-      ) : (
-        <button className="quiet" data-action="get-agent" disabled={busy} onClick={fetch}>
-          <I name="Download" size={16} />{t(error ? '重试' : '下载安装')}
-        </button>
-      )}
-    </Row>
-  )
 }
 
 function RuntimeTerms({ model, localize }) {

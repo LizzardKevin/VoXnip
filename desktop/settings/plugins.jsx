@@ -1,7 +1,8 @@
 import React, { useContext, useLayoutEffect, useRef, useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
 import { Row, Section } from './controls'
-import { AgentInstaller, isAgent, Plugins, useAgentModel } from './agent'
+import { isAgent, Plugins, useAgentModel } from './agent'
+import { Market } from './market'
 import { PluginOptions, SettingsButton } from './plugin-settings'
 
 const catalog = {
@@ -138,7 +139,7 @@ export function PluginList({ children, availableNames = [] }) {
   const { t } = useHub()
   const { plugins } = useContext(Plugins)
   return (
-    <Section title={t('截图与标注')}>
+    <><Market/><Section title={t('截图与标注')}>
       <Row
         label={t('本地插件')}
         mark="Puzzle"
@@ -148,9 +149,8 @@ export function PluginList({ children, availableNames = [] }) {
         {children}
         <ImportButton />
       </Row>
-      {!plugins.some(isAgent) && <AgentInstaller />}
       {plugins.map((info) => <ProviderRow key={info.id} info={info} />)}
-    </Section>
+    </Section></>
   )
 }
 
