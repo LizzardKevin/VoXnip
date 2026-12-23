@@ -100,16 +100,26 @@ impl Drop for OwnedCursor {
 }
 
 #[derive(Default)]
-pub(in crate::overlay) struct CursorCache(Option<OwnedCursor>);
+pub(in crate::overlay) struct CursorCache {
+    // Reuse both shapes across consecutive strokes without recreating a
+    // Windows cursor on every press and release.
+    with_swatch: Option<OwnedCursor>,
+    plain: Option<OwnedCursor>,
+}
 impl CursorCache {
     pub(in crate::overlay) fn show(&mut self, scene: &Scene<'_>) {
         let system = scene.cursor();
         if system == IDC_CROSS {
             if let Some(tip) = scene.brush_tip() {
-                if self.0.as_ref().is_none_or(|old| old.tip != tip) {
-                    self.0 = tip.create();
+                let slot = if tip.color.is_some() {
+                    &mut self.with_swatch
+                } else {
+                    &mut self.plain
+                };
+                if slot.as_ref().is_none_or(|old| old.tip != tip) {
+                    *slot = tip.create();
                 }
-                if let Some(cursor) = &self.0 {
+                if let Some(cursor) = slot {
                     unsafe {
                         SetCursor(cursor.handle);
                     }

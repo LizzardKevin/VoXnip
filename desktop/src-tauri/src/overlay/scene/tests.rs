@@ -960,3 +960,37 @@ fn next_color_uses_the_same_style_as_the_next_stroke() {
         assert_eq!(tip.color, Some(s.board.showing().unwrap().style.color));
     })
 }
+
+#[test]
+fn swatch_only_appears_between_strokes_and_brush_outline_stays_put() {
+    for (tool, variant) in [
+        (ToolId::Pen, Variant::Plain),
+        (ToolId::Rect, Variant::Plain),
+        (ToolId::Arrow, Variant::Polyline),
+        (ToolId::High, Variant::Plain),
+        (ToolId::Blur, Variant::Plain),
+    ] {
+        with_scene(|s| {
+            s.board.choose(tool, variant);
+            let start = Point(410, 310);
+            let end = Point(507, 333);
+            s.move_to(start);
+            let hover = s.brush_tip().unwrap();
+            assert_eq!(hover.color.is_some(), tool != ToolId::Blur);
+            for _ in 0..2 {
+                s.press(start, false, 0).unwrap();
+                for p in [start, end] {
+                    s.move_to(p);
+                    let tip = s.brush_tip().unwrap();
+                    assert_eq!(tip.color, None, "{tool:?} must not obscure the stroke");
+                    assert_eq!(tip.diameter, hover.diameter);
+                }
+                s.release(end).unwrap();
+                assert_eq!(s.brush_tip(), Some(hover));
+                s.move_to(start);
+            }
+            s.move_to(Point(0, 0));
+            assert!(s.brush_tip().is_none());
+        })
+    }
+}

@@ -121,7 +121,7 @@ impl Scene<'_> {
         }
         Some(Tip {
             diameter: round.then(|| tool.brush_diameter(style.width)),
-            color: (!mask).then_some(style.color),
+            color: (!mask && matches!(self.drag, Drag::Idle)).then_some(style.color),
             dpi: self.monitor.dpi,
         })
     }
