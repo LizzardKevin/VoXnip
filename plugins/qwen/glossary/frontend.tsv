@@ -1,0 +1,129 @@
+zh	en	fr	ja	es	ko
+前端开发	front-end development|frontend development	développement front-end	フロントエンド開発	desarrollo frontend	프런트엔드 개발
+开发者工具	developer tools	outils de développement	開発者ツール	herramientas de desarrollo	개발자 도구
+控制台	console	console	コンソール	consola	콘솔
+组件	component	composant	コンポーネント	componente	컴포넌트
+容器	container	conteneur	コンテナ	contenedor	컨테이너
+视口	viewport	zone d’affichage	ビューポート	área de visualización	뷰포트
+响应式布局	responsive layout	mise en page adaptative	レスポンシブレイアウト	diseño adaptable	반응형 레이아웃
+媒体查询	media query	requête média	メディアクエリ	consulta de medios	미디어 쿼리
+布局断点	responsive breakpoint	point de rupture	レスポンシブのブレークポイント	punto de quiebre	반응형 중단점
+盒模型	box model	modèle de boîte	ボックスモデル	modelo de caja	박스 모델
+内边距|内边据	padding	marge intérieure|espacement intérieur	内側の余白	relleno	안쪽 여백
+外边距|外边据	margin	marge extérieure	外側の余白	margen	바깥쪽 여백
+元素间距	gap	espacement des éléments	要素間の間隔	separación entre elementos	요소 간격
+行间距	row gap	espacement des lignes	行の間隔	separación entre filas	행 간격
+列间距	column gap	espacement des colonnes	列の間隔	separación entre columnas	열 간격
+圆角半径|圆角	border radius|border-radius	rayon des coins	角丸の半径	radio de las esquinas	모서리 반경
+边框	border	bordure	枠線	borde	테두리
+边框宽度	border width	épaisseur de la bordure	枠線の太さ	grosor del borde	테두리 두께
+边框颜色	border color	couleur de la bordure	枠線の色	color del borde	테두리 색상
+背景色	background color|background colour	couleur de fond	背景色	color de fondo	배경색
+文字颜色	text color	couleur du texte	文字色	color del texto	글자 색상
+不透明度	opacity	opacité	不透明度	opacidad	불투명도
+投影	drop shadow	ombre portée	ドロップシャドウ	sombra paralela	그림자 효과
+背景模糊	backdrop blur	flou d’arrière-plan	背景ぼかし	desenfoque de fondo	배경 흐림
+层叠顺序|层叠次序	stacking order	ordre d’empilement	重なり順	orden de apilamiento	쌓임 순서
+弹性布局	flexbox	boîte flexible	フレックスボックス	diseño flexible	플렉스박스
+网格布局	grid layout	mise en page en grille	グリッドレイアウト	diseño en cuadrícula	그리드 레이아웃
+水平居中	center horizontally	centrer horizontalement	水平方向に中央揃え	centrar horizontalmente	가로 가운데 정렬
+垂直居中	center vertically	centrer verticalement	垂直方向に中央揃え	centrar verticalmente	세로 가운데 정렬
+左对齐	align left	aligner à gauche	左揃え	alinear a la izquierda	왼쪽 정렬
+右对齐	align right	aligner à droite	右揃え	alinear a la derecha	오른쪽 정렬
+基线对齐	baseline alignment	alignement sur la ligne de base	ベースライン揃え	alineación de línea base	기준선 정렬
+绝对定位	absolute positioning	positionnement absolu	絶対配置	posicionamiento absoluto	절대 위치 지정
+相对定位	relative positioning	positionnement relatif	相対配置	posicionamiento relativo	상대 위치 지정
+固定定位	fixed positioning	positionnement fixe	固定配置	posicionamiento fijo	고정 위치 지정
+粘性定位	sticky positioning	positionnement adhérent	スティッキー配置	posicionamiento adherente	스티키 위치 지정
+最大宽度	max width	largeur maximale	最大幅	ancho máximo	최대 너비
+最小高度	min height	hauteur minimale	最小の高さ	alto mínimo	최소 높이
+横向滚动	horizontal scrolling	défilement horizontal	横スクロール	desplazamiento horizontal	가로 스크롤
+滚动条	scrollbar	barre de défilement	スクロールバー	barra de desplazamiento	스크롤바
+内容溢出	overflow	débordement du contenu	コンテンツのはみ出し	desbordamiento del contenido	콘텐츠 넘침
+文字截断	text truncation	troncature du texte	テキストの切り詰め	truncamiento de texto	텍스트 잘림
+省略号	ellipsis	points de suspension	省略記号	puntos suspensivos	말줄임표
+自动换行	word wrap	retour automatique à la ligne	自動折り返し	ajuste de línea	자동 줄 바꿈
+字号	font size	taille de police	フォントサイズ	tamaño de fuente	글꼴 크기
+字重|字众	font weight|font-weight	graisse de police	フォントの太さ	grosor de fuente	글꼴 굵기
+字体族	font family	famille de polices	フォントファミリー	familia tipográfica	글꼴 모음
+行高	line height|line-height	hauteur de ligne	行の高さ	altura de línea	줄 높이
+字间距|字距	letter spacing|letter-spacing	espacement des lettres	字間	espaciado entre letras	자간
+按钮|按扭	button|buttons	bouton	ボタン	botón	버튼
+主按钮	primary button	bouton principal	メインボタン	botón principal	기본 버튼
+次要按钮	secondary button	bouton secondaire	サブボタン	botón secundario	보조 버튼
+图标	icon	icône	アイコン	icono	아이콘
+标签页	tab	onglet	タブ	pestaña	탭
+工具栏	toolbar	barre d’outils	ツールバー	barra de herramientas	도구 모음
+侧边栏	sidebar	barre latérale	サイドバー	barra lateral	사이드바
+导航栏	navigation bar	barre de navigation	ナビゲーションバー	barra de navegación	탐색 모음
+面包屑导航	breadcrumb navigation	fil d’Ariane	パンくずリスト	migas de pan	이동 경로
+下拉菜单	dropdown menu|drop-down menu	menu déroulant	ドロップダウンメニュー	menú desplegable	드롭다운 메뉴
+右键菜单	context menu	menu contextuel	コンテキストメニュー	menú contextual	상황에 맞는 메뉴
+对话框	dialog box	boîte de dialogue	ダイアログボックス	cuadro de diálogo	대화 상자
+模态框	modal dialog	boîte de dialogue modale	モーダルダイアログ	diálogo modal	모달 대화 상자
+抽屉面板	drawer	panneau coulissant	ドロワー	panel deslizante	슬라이드 패널
+工具提示	tooltip	infobulle	ツールチップ	descripción emergente	도구 설명
+输入框	input field	champ de saisie	入力欄	campo de entrada	입력란
+占位文本	placeholder text	texte indicatif	プレースホルダーテキスト	texto de marcador de posición	자리 표시자 텍스트
+复选框	checkbox	case à cocher	チェックボックス	casilla de verificación	확인란
+单选按钮	radio button	bouton radio	ラジオボタン	botón de opción	라디오 버튼
+切换开关	toggle switch	interrupteur	トグルスイッチ	interruptor	토글 스위치
+滑块	slider	curseur de réglage	スライダー	control deslizante	슬라이더
+进度条	progress bar	barre de progression	プログレスバー	barra de progreso	진행률 표시줄
+分页	pagination	pagination	ページネーション	paginación	페이지 매김
+表头	table header	en-tête du tableau	表のヘッダー	encabezado de tabla	표 머리글
+空状态	empty state	état vide	空の状態	estado vacío	빈 상태
+加载状态	loading state	état de chargement	読み込み中の状態	estado de carga	로딩 상태
+禁用状态	disabled state	état désactivé	無効状態	estado deshabilitado	비활성 상태
+悬停状态	hover state	état au survol	ホバー状態	estado al pasar el cursor	마우스 오버 상태
+选中状态	selected state	état sélectionné	選択状態	estado seleccionado	선택 상태
+键盘焦点	keyboard focus	focus clavier	キーボードフォーカス	foco del teclado	키보드 포커스
+焦点环	focus ring	anneau de focus	フォーカスリング|フォーカス枠	anillo de enfoque	포커스 링
+点击区域	hit area	zone cliquable	クリック領域	área de clic	클릭 영역
+拖放	drag and drop	glisser-déposer	ドラッグアンドドロップ	arrastrar y soltar	끌어서 놓기
+鼠标穿透	click-through	transmission des clics	クリック透過	paso de clics	클릭 통과
+深色模式	dark mode	mode sombre	ダークモード	modo oscuro	다크 모드
+浅色模式	light mode	mode clair	ライトモード	modo claro	라이트 모드
+主题色	theme color	couleur du thème	テーマカラー	color del tema	테마 색상
+强调色	accent color	couleur d’accentuation	アクセントカラー	color de énfasis	강조색
+对比度不足	insufficient contrast	contraste insuffisant	コントラスト不足	contraste insuficiente	대비 부족
+过渡动画	transition animation	animation de transition	トランジション	animación de transición	전환 애니메이션
+缓动曲线	easing curve	courbe d’accélération	イージング曲線	curva de aceleración	이징 곡선
+布局偏移	layout shift	décalage de mise en page	レイアウトシフト	desplazamiento del diseño	레이아웃 이동
+布局错位	misalignment	défaut d’alignement	位置ずれ	desalineación	정렬 오류
+元素重叠	overlapping elements	chevauchement d’éléments	要素の重なり	superposición de elementos	요소 겹침
+闪烁	flicker	scintillement	ちらつき	parpadeo	깜박임
+事件冒泡	event bubbling	bouillonnement d’événements	イベントバブリング	burbujeo de eventos	이벤트 버블링
+事件监听器	event listener	écouteur d’événement	イベントリスナー	escuchador de eventos	이벤트 리스너
+文档对象模型	Document Object Model	modèle objet du document	ドキュメントオブジェクトモデル	modelo de objetos del documento	문서 객체 모델
+层叠样式表	Cascading Style Sheets	feuilles de style en cascade	カスケーディングスタイルシート	hojas de estilo en cascada	종속형 스타일 시트
+样式选择器	CSS selector	sélecteur CSS	CSS セレクター	selector CSS	CSS 선택자
+伪元素	pseudo-element	pseudo-élément	疑似要素	pseudoelemento	가상 요소
+伪类	pseudo-class	pseudo-classe	疑似クラス	pseudoclase	가상 클래스
+样式优先级	selector specificity	spécificité du sélecteur	セレクターの詳細度	especificidad del selector	선택자 명시도
+热更新	hot reload	rechargement à chaud	ホットリロード	recarga en caliente	핫 리로드
+水合错误	hydration error	erreur d’hydratation	ハイドレーションエラー	error de hidratación	하이드레이션 오류
+服务端渲染	server-side rendering	rendu côté serveur	サーバーサイドレンダリング	renderizado del lado del servidor	서버 측 렌더링
+客户端渲染	client-side rendering	rendu côté client	クライアントサイドレンダリング	renderizado del lado del cliente	클라이언트 측 렌더링
+重复渲染	repeated rendering	rendus répétés	重複レンダリング	renderizado repetido	중복 렌더링
+懒加载	lazy loading	chargement différé	遅延読み込み	carga diferida	지연 로딩
+骨架屏	skeleton screen	écran squelette	スケルトンスクリーン	pantalla de esqueleto	스켈레톤 화면
+表单校验	form validation	validation de formulaire	フォームの検証	validación de formularios	양식 유효성 검사
+键盘导航	keyboard navigation	navigation au clavier	キーボード操作	navegación por teclado	키보드 탐색
+屏幕阅读器	screen reader	lecteur d’écran	スクリーンリーダー	lector de pantalla	스크린 리더
+HTML	HTML	HTML	HTML	HTML	HTML
+CSS	CSS	CSS	CSS	CSS	CSS
+JavaScript	JavaScript|Java Script	JavaScript	JavaScript|ジャバスクリプト	JavaScript	JavaScript|자바스크립트
+TypeScript	TypeScript|Type Script	TypeScript	TypeScript|タイプスクリプト	TypeScript	TypeScript|타입스크립트
+React	React	React	React|リアクト	React	React|리액트
+Vue.js	Vue.js	Vue.js	Vue.js	Vue.js	Vue.js
+Angular	Angular	Angular	Angular	Angular	Angular
+Svelte	Svelte	Svelte	Svelte	Svelte	Svelte
+Next.js	Next.js	Next.js	Next.js	Next.js	Next.js
+Tailwind CSS	Tailwind CSS|TailwindCSS	Tailwind CSS	Tailwind CSS|テイルウィンドCSS	Tailwind CSS	Tailwind CSS|테일윈드 CSS
+Vite	Vite	Vite	Vite	Vite	Vite
+Webpack	Webpack	Webpack	Webpack	Webpack	Webpack
+Storybook	Storybook	Storybook	Storybook	Storybook	Storybook
+WebView2	WebView2	WebView2	WebView2	WebView2	WebView2
+Figma	Figma	Figma	Figma|フィグマ	Figma	Figma|피그마
+Tauri	Tauri	Tauri	Tauri	Tauri	Tauri

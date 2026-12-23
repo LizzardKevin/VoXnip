@@ -4,11 +4,14 @@ use std::io::{self, BufRead, Read, Write};
 
 mod compact;
 mod engine;
+mod glossary;
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(default)]
 struct Settings {
     compact: bool,
+    #[serde(flatten)]
+    terms: glossary::Presets,
 }
 
 fn reply(out: &mut impl Write, result: Result<Value, &'static str>) -> io::Result<()> {

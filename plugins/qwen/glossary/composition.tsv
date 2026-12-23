@@ -1,0 +1,65 @@
+zh	en	fr	ja	es	ko
+构图	composition	composition	構図	composición	구도
+三分法	rule of thirds	règle des tiers	三分割法	regla de los tercios	삼분할 구도
+黄金分割	golden ratio	nombre d’or	黄金比	proporción áurea	황금비
+中心构图	centered composition	composition centrée	中央構図	composición centrada	중앙 구도
+对称构图	symmetrical composition	composition symétrique	対称構図	composición simétrica	대칭 구도
+对角线构图	diagonal composition	composition diagonale	対角線構図	composición diagonal	대각선 구도
+引导线	leading lines	lignes directrices	誘導線	líneas guía	유도선
+留白	negative space	espace négatif	余白	espacio negativo	여백
+视觉重心	visual center of gravity	centre de gravité visuel	視覚的重心	centro de gravedad visual	시각적 무게중심
+视觉焦点	focal point	point focal	視覚的焦点	punto focal	시각적 초점
+视觉层次	visual hierarchy	hiérarchie visuelle	視覚的階層	jerarquía visual	시각적 위계
+视觉平衡	visual balance	équilibre visuel	視覚的バランス	equilibrio visual	시각적 균형
+主体	main subject	sujet principal	主被写体	sujeto principal	주 피사체
+前景	foreground	premier plan	前景	primer plano	전경
+中景	middle ground	plan intermédiaire	中景	plano medio de la escena	중경
+背景	background	arrière-plan	背景	fondo	배경
+地平线	horizon line	ligne d’horizon	地平線	línea del horizonte	지평선
+消失点	vanishing point	point de fuite	消失点	punto de fuga	소실점
+透视	perspective	perspective	遠近法	perspectiva	원근법
+纵深感	sense of depth	impression de profondeur	奥行き感	sensación de profundidad	공간감
+俯视角度	high angle	plongée	俯瞰アングル	ángulo picado	하이 앵글
+仰视角度	low angle	contre-plongée	ローアングル	ángulo contrapicado	로우 앵글
+特写	close-up	gros plan	クローズアップ	primer plano cerrado	클로즈업
+广角	wide angle	grand angle	広角	gran angular	광각
+裁剪	crop	recadrage	トリミング	recorte	자르기
+宽高比	aspect ratio	rapport largeur-hauteur	アスペクト比	relación de aspecto|proporción de aspecto	가로세로 비율
+横构图	landscape orientation	format paysage	横構図	orientación horizontal	가로 구도
+竖构图	portrait orientation	format portrait	縦構図	orientación vertical	세로 구도
+景深	depth of field	profondeur de champ	被写界深度	profundidad de campo	피사계 심도
+浅景深	shallow depth of field	faible profondeur de champ	浅い被写界深度	poca profundidad de campo	얕은 피사계 심도
+背景虚化	background blur	flou de fond	背景ぼけ	desenfoque del fondo	배경 흐림 효과
+焦距	focal length	distance focale	焦点距離	distancia focal	초점 거리
+主光	key light	lumière principale	キーライト	luz principal	주광
+补光	fill light	lumière d’appoint	フィルライト	luz de relleno	보조광
+轮廓光	rim light	lumière de contour	リムライト	luz de contorno	윤곽광
+逆光	backlighting	contre-jour	逆光	contraluz	역광
+柔光	soft light	lumière douce	柔らかい光	luz suave	부드러운 빛
+硬光	hard light	lumière dure	硬い光	luz dura	강한 직사광
+高光	highlights	hautes lumières	ハイライト	altas luces	하이라이트
+阴影	shadows	ombres	シャドウ	sombras	그림자
+中间调	midtones	tons moyens	中間調	medios tonos	중간톤
+曝光	exposure	exposition	露出	exposición	노출
+过曝	overexposure	surexposition	露出オーバー	sobreexposición	노출 과다
+欠曝	underexposure	sous-exposition	露出アンダー	subexposición	노출 부족
+白平衡	white balance	balance des blancs	ホワイトバランス	balance de blancos	화이트 밸런스
+色温	color temperature	température de couleur	色温度	temperatura de color	색온도
+色相	hue	teinte	色相	tono	색상
+饱和度|饱合度	saturation	saturation	彩度	saturación	채도
+明度	lightness	clarté	明度	luminosidad	명도
+亮度	brightness	luminosité	明るさ	brillo	밝기
+对比度	contrast	contraste	コントラスト	contraste	대비
+色彩分级	color grading	étalonnage des couleurs	カラーグレーディング	gradación de color	컬러 그레이딩
+配色方案	color scheme	palette de couleurs	配色	paleta de colores	배색
+互补色	complementary colors	couleurs complémentaires	補色	colores complementarios	보색
+渐变	gradient	dégradé	グラデーション	degradado	그라디언트
+纹理	texture	texture	テクスチャ	textura	질감
+锐化	sharpening	accentuation de la netteté	シャープ処理	enfoque	선명하게 하기
+降噪	noise reduction	réduction du bruit	ノイズ除去	reducción de ruido	노이즈 감소
+颗粒感	film grain	grain argentique	フィルム粒子	grano de película	필름 그레인
+暗角	vignetting	vignettage	周辺減光	viñeteado	비네팅
+透明度	transparency	transparence	透明度	transparencia	투명도
+折射	refraction	réfraction	屈折	refracción	굴절
+磨砂玻璃	frosted glass	verre dépoli	すりガラス	vidrio esmerilado	반투명 유리
+液态玻璃	liquid glass	verre liquide	リキッドガラス	vidrio líquido	리퀴드 글래스

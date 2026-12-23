@@ -1,0 +1,65 @@
+zh	en	fr	ja	es	ko
+示意图|图解	diagram|diagrams	schéma	模式図	diagrama	다이어그램
+流程图|流程框图	flowchart|flow chart	organigramme de processus	フローチャート	diagrama de flujo	순서도
+泳道图	swimlane diagram	diagramme à couloirs	スイムレーン図	diagrama de carriles	스윔레인 다이어그램
+时序图|序列图	sequence diagram	diagramme de séquence	シーケンス図	diagrama de secuencia	시퀀스 다이어그램
+状态图	state diagram	diagramme d’états	状態図	diagrama de estados	상태 다이어그램
+状态转移	state transition	transition d’état	状態遷移	transición de estado	상태 전이
+类图	class diagram	diagramme de classes	クラス図	diagrama de clases	클래스 다이어그램
+用例图	use case diagram	diagramme de cas d’utilisation	ユースケース図	diagrama de casos de uso	유스케이스 다이어그램
+活动图	activity diagram	diagramme d’activités	アクティビティ図	diagrama de actividades	활동 다이어그램
+组件图	component diagram	diagramme de composants	コンポーネント図	diagrama de componentes	컴포넌트 다이어그램
+部署图	deployment diagram	diagramme de déploiement	配置図	diagrama de despliegue	배포 다이어그램
+实体关系图|ER 图	entity relationship diagram	diagramme entité-association	ER図	diagrama entidad-relación	개체 관계도
+数据流图	data flow diagram	diagramme de flux de données	データフロー図	diagrama de flujo de datos	데이터 흐름도
+架构图	architecture diagram	schéma d’architecture	アーキテクチャ図	diagrama de arquitectura	아키텍처 다이어그램
+网络拓扑图	network topology diagram	schéma de topologie réseau	ネットワーク構成図	diagrama de topología de red	네트워크 토폴로지 다이어그램
+依赖关系图	dependency graph	graphe de dépendances	依存関係グラフ	grafo de dependencias	의존성 그래프
+组织架构图	organization chart	organigramme	組織図	organigrama	조직도
+思维导图	mind map	carte mentale	マインドマップ	mapa mental	마인드맵
+决策树	decision tree	arbre de décision	決定木	árbol de decisión	의사 결정 트리
+树状图	tree diagram	diagramme en arbre	樹形図	diagrama de árbol	트리 다이어그램
+甘特图	Gantt chart	diagramme de Gantt	ガントチャート	diagrama de Gantt	간트 차트
+时间轴	timeline	frise chronologique	タイムライン	línea de tiempo	타임라인
+韦恩图	Venn diagram	diagramme de Venn	ベン図	diagrama de Venn	벤 다이어그램
+桑基图	Sankey diagram	diagramme de Sankey	サンキー図	diagrama de Sankey	생키 다이어그램
+节点|结点	node	nœud	ノード	nodo	노드
+根节点	root node	nœud racine	ルートノード	nodo raíz	루트 노드
+父节点	parent node	nœud parent	親ノード	nodo padre	부모 노드
+子节点	child node	nœud enfant	子ノード	nodo hijo	자식 노드
+叶节点	leaf node	nœud feuille	葉ノード	nodo hoja	리프 노드
+起始节点	start node	nœud initial	開始ノード	nodo inicial	시작 노드
+结束节点	end node	nœud final	終了ノード	nodo final	종료 노드
+判断节点	decision node	nœud de décision	判断ノード	nodo de decisión	결정 노드
+合并节点	merge node	nœud de fusion	マージノード	nodo de fusión	병합 노드
+分叉节点	fork node	nœud de bifurcation	フォークノード	nodo de bifurcación	분기 노드
+有向边	directed edge	arête orientée	有向辺	arista dirigida	방향 간선
+连接线|连线	connector	connecteur	コネクタ	conector	연결선
+连接点	connection point	point de connexion	接続点	punto de conexión	연결점
+锚点	anchor point	point d’ancrage	アンカーポイント	punto de anclaje	기준점
+折点	bend point	point de coude	折れ点	punto de inflexión de la línea	꺾임점
+折线箭头	elbow arrow	flèche coudée	折れ線矢印	flecha acodada	꺾인 화살표|꺾은선 화살표
+双向箭头	double-headed arrow	flèche à double sens	両矢印	flecha de doble punta	양방향 화살표
+箭头方向	arrow direction	sens de la flèche	矢印の向き	dirección de la flecha	화살표 방향
+虚线	dashed line	ligne en tirets	破線	línea discontinua	파선
+实线	solid line	ligne continue	実線	línea continua	실선
+线宽	line width	épaisseur du trait	線幅	grosor de línea	선 두께
+交叉点	intersection	point d’intersection	交点	punto de intersección	교차점
+节点标签	node label	étiquette de nœud	ノードラベル	etiqueta de nodo	노드 레이블
+连线标签	edge label	étiquette de liaison	エッジラベル	etiqueta de arista	간선 레이블
+图例	legend	légende	凡例	leyenda	범례
+标注框	callout box	encadré d’annotation	吹き出し	cuadro de llamada	설명선 상자
+泳道	swimlane	couloir	スイムレーン	carril	스윔레인
+参与者	participant	participant	参加者	participante	참여자
+生命线	lifeline	ligne de vie	ライフライン	línea de vida	생명선
+同步消息	synchronous message	message synchrone	同期メッセージ	mensaje síncrono	동기 메시지
+异步消息	asynchronous message	message asynchrone	非同期メッセージ	mensaje asíncrono	비동기 메시지
+条件分支	conditional branch	branchement conditionnel	条件分岐	rama condicional	조건 분기
+反馈回路	feedback loop	boucle de rétroaction	フィードバックループ	bucle de retroalimentación	피드백 루프
+子流程	subprocess	sous-processus	サブプロセス	subproceso	하위 프로세스
+一对多关系	one-to-many relationship	relation un-à-plusieurs	一対多の関係	relación de uno a muchos	일대다 관계
+多对多关系	many-to-many relationship	relation plusieurs-à-plusieurs	多対多の関係	relación de muchos a muchos	다대다 관계
+层级布局	hierarchical layout	disposition hiérarchique	階層レイアウト	diseño jerárquico	계층형 레이아웃
+从左到右	left to right	de gauche à droite	左から右	de izquierda a derecha	왼쪽에서 오른쪽으로
+从上到下	top to bottom	de haut en bas	上から下	de arriba abajo	위에서 아래로
+均匀分布|等距分布	distribute evenly	répartir uniformément	均等配置	distribuir uniformemente	균등 분배

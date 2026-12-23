@@ -9,13 +9,13 @@
     "es": "VoXnip Agent",
     "ko": "VoXnip Agent"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"
   },
   "host": {
-    "min": "0.1.0",
+    "min": "0.1.1",
     "api": 1
   },
   "target": "windows-x86_64",
@@ -239,6 +239,58 @@
           }
         }
       ]
+    },
+    {
+      "key": "termsCode",
+      "type": "toggle",
+      "label": {
+        "zh": "代码开发",
+        "en": "Software development",
+        "fr": "Développement logiciel",
+        "ja": "ソフトウェア開発",
+        "es": "Desarrollo de software",
+        "ko": "소프트웨어 개발"
+      },
+      "default": true
+    },
+    {
+      "key": "termsFrontend",
+      "type": "toggle",
+      "label": {
+        "zh": "前端调试",
+        "en": "Frontend debugging",
+        "fr": "Débogage front-end",
+        "ja": "フロントエンドのデバッグ",
+        "es": "Depuración del frontend",
+        "ko": "프런트엔드 디버깅"
+      },
+      "default": true
+    },
+    {
+      "key": "termsComposition",
+      "type": "toggle",
+      "label": {
+        "zh": "图片构图与美学",
+        "en": "Composition and aesthetics",
+        "fr": "Composition et esthétique",
+        "ja": "構図と美的表現",
+        "es": "Composición y estética",
+        "ko": "이미지 구도와 미학"
+      },
+      "default": true
+    },
+    {
+      "key": "termsDiagram",
+      "type": "toggle",
+      "label": {
+        "zh": "图解与流程图",
+        "en": "Diagrams and flowcharts",
+        "fr": "Schémas et diagrammes de flux",
+        "ja": "図解とフローチャート",
+        "es": "Diagramas y flujos",
+        "ko": "다이어그램과 순서도"
+      },
+      "default": true
     },
     {
       "key": "keepWarm",

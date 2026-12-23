@@ -1,0 +1,97 @@
+zh	en	fr	ja	es	ko
+源代码|源码	source code	code source	ソースコード	código fuente	소스 코드
+代码库	repository	dépôt	リポジトリ	repositorio	저장소
+分支	branch	branche	ブランチ	rama	브랜치
+主分支	main branch	branche principale	メインブランチ	rama principal	기본 브랜치
+提交记录	commit history	historique des commits	コミット履歴	historial de commits	커밋 기록
+提交信息	commit message	message de commit	コミットメッセージ	mensaje de commit	커밋 메시지
+合并冲突	merge conflict	conflit de fusion	マージ競合	conflicto de fusión	병합 충돌
+拉取请求|合并请求	pull request	demande de fusion	プルリクエスト	solicitud de incorporación de cambios	풀 리퀘스트
+代码审查	code review	revue de code	コードレビュー	revisión de código	코드 리뷰
+版本控制	version control	gestion de versions	バージョン管理	control de versiones	버전 관리
+回滚	rollback	retour à la version précédente	ロールバック	reversión	롤백
+重构	refactoring	refactorisation	リファクタリング	refactorización	리팩터링
+依赖项	dependency	dépendance	依存関係	dependencia	의존성
+包管理器	package manager	gestionnaire de paquets	パッケージマネージャー	gestor de paquetes	패키지 관리자
+配置文件	configuration file	fichier de configuration	設定ファイル	archivo de configuración	설정 파일
+环境变量	environment variable	variable d’environnement	環境変数	variable de entorno	환경 변수
+命令行	command line	ligne de commande	コマンドライン	línea de comandos	명령줄
+终端	terminal	terminal	ターミナル	terminal	터미널
+编译器	compiler	compilateur	コンパイラ	compilador	컴파일러
+构建失败	build failure	échec de la compilation	ビルド失敗	error de compilación	빌드 실패
+编译错误	compilation error	erreur de compilation	コンパイルエラー	error de compilación del código	컴파일 오류
+运行时错误	runtime error	erreur d’exécution	実行時エラー	error en tiempo de ejecución	런타임 오류
+语法错误	syntax error	erreur de syntaxe	構文エラー	error de sintaxis	구문 오류
+类型错误	type error	erreur de type	型エラー	error de tipo	타입 오류
+错误消息	error message	message d’erreur	エラーメッセージ	mensaje de error	오류 메시지
+错误码	error code	code d’erreur	エラーコード	código de error	오류 코드
+异常处理	exception handling	gestion des exceptions	例外処理	gestión de excepciones	예외 처리
+调用栈	call stack	pile d’appels	呼び出し履歴	pila de llamadas	호출 스택
+堆栈跟踪	stack trace	trace de la pile	スタックトレース	traza de pila	스택 추적
+断点	breakpoint	point d’arrêt	ブレークポイント	punto de interrupción	중단점
+调试器	debugger	débogueur	デバッガー	depurador	디버거
+日志级别	log level	niveau de journalisation	ログレベル	nivel de registro	로그 수준
+复现步骤	steps to reproduce	étapes de reproduction	再現手順	pasos para reproducir	재현 단계
+预期行为	expected behavior	comportement attendu	期待される動作	comportamiento esperado	예상 동작
+实际行为	actual behavior	comportement réel	実際の動作	comportamiento real	실제 동작
+单元测试	unit test	test unitaire	単体テスト	prueba unitaria	단위 테스트
+集成测试	integration test	test d’intégration	結合テスト	prueba de integración	통합 테스트
+回归测试	regression test	test de régression	回帰テスト	prueba de regresión	회귀 테스트
+测试用例	test case	cas de test	テストケース	caso de prueba	테스트 케이스
+边界条件	boundary condition	condition aux limites	境界条件	condición límite	경계 조건
+函数名	function name	nom de fonction	関数名	nombre de función	함수 이름
+变量名	variable name	nom de variable	変数名	nombre de variable	변수 이름
+返回值	return value	valeur de retour	戻り値	valor de retorno	반환값
+参数类型	parameter type	type de paramètre	パラメータの型	tipo de parámetro	매개변수 타입
+空指针	null pointer	pointeur nul	ヌルポインタ	puntero nulo	널 포인터
+内存泄漏	memory leak	fuite de mémoire	メモリリーク	fuga de memoria	메모리 누수
+竞态条件	race condition	condition de concurrence	競合状態	condición de carrera	경쟁 상태
+异步任务	asynchronous task	tâche asynchrone	非同期タスク	tarea asíncrona	비동기 작업
+主线程	main thread	thread principal	メインスレッド	hilo principal	메인 스레드
+后台进程	background process	processus en arrière-plan	バックグラウンドプロセス	proceso en segundo plano	백그라운드 프로세스
+回调函数	callback function	fonction de rappel	コールバック関数	función de devolución de llamada	콜백 함수
+请求头	request headers	en-têtes de requête	リクエストヘッダー	cabeceras de solicitud	요청 헤더
+请求体	request body	corps de la requête	リクエストボディ	cuerpo de la solicitud	요청 본문
+响应体	response body	corps de la réponse	レスポンスボディ	cuerpo de la respuesta	응답 본문
+状态码	status code	code d’état	ステータスコード	código de estado	상태 코드
+请求超时	request timeout	délai de requête dépassé	リクエストタイムアウト	tiempo de espera agotado	요청 시간 초과
+接口端点	API endpoint	point de terminaison API	API エンドポイント	punto de conexión de API	API 엔드포인트
+数据库	database	base de données	データベース	base de datos	데이터베이스
+缓存	cache	cache	キャッシュ	caché	캐시
+文件路径	file path	chemin du fichier	ファイルパス	ruta del archivo	파일 경로
+相对路径	relative path	chemin relatif	相対パス	ruta relativa	상대 경로
+绝对路径	absolute path	chemin absolu	絶対パス	ruta absoluta	절대 경로
+部署	deployment	déploiement	デプロイ	despliegue	배포
+版本号	version number	numéro de version	バージョン番号	número de versión	버전 번호
+代码补全	code completion	complétion de code	コード補完	autocompletado de código	코드 자동 완성
+代码高亮	syntax highlighting	coloration syntaxique	構文の強調表示	resaltado de sintaxis	구문 강조
+代码缩进	code indentation	indentation du code	コードのインデント	sangría del código	코드 들여쓰기
+行号	line number	numéro de ligne	行番号	número de línea	줄 번호
+代码片段	code snippet	extrait de code	コードスニペット	fragmento de código	코드 조각
+分支合并	branch merge	fusion de branches	ブランチのマージ	fusión de ramas	브랜치 병합
+拉取代码	pull changes	récupérer les modifications	変更をプル	descargar cambios	변경 사항 가져오기
+持续集成	continuous integration	intégration continue	継続的インテグレーション	integración continua	지속적 통합
+持续交付	continuous delivery	livraison continue	継続的デリバリー	entrega continua	지속적 제공
+开发环境	development environment	environnement de développement	開発環境	entorno de desarrollo	개발 환경
+生产环境	production environment	environnement de production	本番環境	entorno de producción	운영 환경
+接口文档	API documentation	documentation de l’API	API ドキュメント	documentación de la API	API 문서
+网络请求	network request	requête réseau	ネットワークリクエスト	solicitud de red	네트워크 요청
+访问权限	access permissions	droits d’accès	アクセス権限	permisos de acceso	접근 권한
+身份验证	authentication	authentification	認証	autenticación	인증
+性能瓶颈	performance bottleneck	goulot d’étranglement des performances	パフォーマンスのボトルネック	cuello de botella de rendimiento	성능 병목
+Git	Git	Git	Git	Git	Git
+GitHub	GitHub|Git Hub	GitHub	GitHub|ギットハブ	GitHub	GitHub|깃허브
+GitLab	GitLab	GitLab	GitLab	GitLab	GitLab
+Docker	Docker	Docker	Docker|ドッカー	Docker	Docker|도커
+Kubernetes	Kubernetes|K8s	Kubernetes	Kubernetes|クバネティス	Kubernetes	Kubernetes|쿠버네티스
+Rust	Rust	Rust	Rust|ラスト言語	Rust	Rust|러스트
+Python	Python	Python	Python|パイソン	Python	Python|파이썬
+Java	Java	Java	Java	Java	Java
+CMake	CMake	CMake	CMake	CMake	CMake
+Cargo	Cargo	Cargo	Cargo	Cargo	Cargo
+PowerShell	PowerShell|Power Shell	PowerShell	PowerShell|パワーシェル	PowerShell	PowerShell|파워셸
+Visual Studio Code|VS Code	Visual Studio Code|VS Code	Visual Studio Code|VS Code	Visual Studio Code|VS Code	Visual Studio Code|VS Code	Visual Studio Code|VS Code
+PostgreSQL	PostgreSQL	PostgreSQL	PostgreSQL	PostgreSQL	PostgreSQL
+SQLite	SQLite	SQLite	SQLite	SQLite	SQLite
+Node.js	Node.js|Node JS	Node.js	Node.js|ノードジェイエス	Node.js	Node.js|노드JS
+Codex	Codex	Codex	Codex	Codex	Codex
