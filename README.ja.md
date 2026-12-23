@@ -1,5 +1,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語**
 
+> このブランチは [0.1.1 のローカルテスト版](docs/testing-0.1.1.md) です。以下は公開済みの 0.1.0 の説明とダウンロードです。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">
   <img src="brand/VoXnip.svg" width="300" alt="VoXnip">

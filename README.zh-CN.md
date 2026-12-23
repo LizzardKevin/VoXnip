@@ -1,5 +1,7 @@
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
+> 本分支为 [0.1.1 本地测试版](docs/testing-0.1.1.md)。下方是已发布的 0.1.0 使用说明及下载入口。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">
   <img src="brand/VoXnip.svg" width="300" alt="VoXnip 截语">

@@ -1,5 +1,7 @@
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
+> This branch contains the [0.1.1 local test build](docs/testing-0.1.1.md). The guide and downloads below are for 0.1.0.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">
   <img src="brand/VoXnip.svg" width="300" alt="VoXnip">

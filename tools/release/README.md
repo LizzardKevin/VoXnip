@@ -2,7 +2,7 @@
 
 在 Windows 上使用 Python 3.12 或更高版本，从仓库根目录运行。打包工具只在本机生成文件，不执行输入程序，也不上传资源。
 
-## 制作 0.1.0 两种便携包
+## 制作 0.1.1 两种便携包
 
 准备已审查的 `desktop/build.ps1 -Portable` 产出的基础 ZIP、匹配的官方签名 Agent 文件、Rust 工具链和已缓存的插件宿主锁定依赖。分别将输入路径赋给 `$baseZip` 和 `$agent`，用独立核对过的 SHA-256 填入 `$baseHash` 和 `$agentHash`。输出目录应与输入目录分开。
 
@@ -13,8 +13,8 @@ python -B tools/release/pack_portable.py $baseZip $agent artifacts/portable-pair
 
 工具保留程序、项目许可、界面许可和第三方声明，用 [desktop/portable.txt](../../desktop/portable.txt) 更新说明。它在临时目录中调用[插件宿主](../../desktop/plugin-host/examples/prepare_agent.rs)验签并安装，再把两份 ZIP 分别解压，复核程序版本、便携标记、签名、插件文件和启用状态。无需私钥。两包均不含模型和用户配置。
 
-- `VoXnip-0.1.0-windows-x64-portable.zip` 不含 `Data`。
-- `VoXnip-0.1.0-windows-x64-portable-with-Agent.zip` 的 `Data` 只包含新建的插件目录、签名回执和 Agent 文件。首次启动无需运行安装程序。`AGENT-TERMS.txt` 来自已验签的 Agent 许可，用户首次使用本地模型前在设置中独立确认。切勿把同意记录或其他个人数据装入发行包。
+- `VoXnip-0.1.1-windows-x64-portable.zip` 不含 `Data`。
+- `VoXnip-0.1.1-windows-x64-portable-with-Agent.zip` 的 `Data` 只包含新建的插件目录、签名回执和 Agent 文件。首次启动无需运行安装程序。`AGENT-TERMS.txt` 来自已验签的 Agent 许可，用户首次使用本地模型前在设置中独立确认。切勿把同意记录或其他个人数据装入发行包。
 
 换目录重打包时，使用相同的输入、说明、依赖和压缩工具版本，可对照输出的文件大小和 SHA-256。升级只替换程序、说明及许可，保留用户自己的 `Data`。有关再发行条件和插件导入方式见[插件说明](../../plugins/README.md)。
 
