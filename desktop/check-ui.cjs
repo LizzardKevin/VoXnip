@@ -765,6 +765,7 @@ async function test() {
     await page.locator('.color-pop input[aria-label=HEX]').fill('#315fac')
     assert.equal(await page.locator('.apply-ink svg').count(),0)
     assert.equal(await page.locator('.hue-dial canvas').count(),1)
+    assert.equal(await page.locator('.hue-handle').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(255, 255, 255)')
     await click('.apply-ink')
     await slots.nth(4).click()
     await page.locator('.ring-options select').last().selectOption('arrow:polyline')

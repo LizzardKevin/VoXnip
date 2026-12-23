@@ -3,8 +3,10 @@
 #hub .native-glass .color-pop{background:var(--glaze),color-mix(in srgb,var(--solid) 70%,transparent);backdrop-filter:blur(17px) saturate(145%);box-shadow:var(--raised),inset 0 1px 1px #ffffff42,0 14px 36px #060a1830}
 #hub .color-pop::backdrop{background:#0a0f1e20;backdrop-filter:none}
 #hub .color-pop button{display:grid;place-items:center;padding:0;min-width:0;border:0;cursor:pointer;color:inherit;background:transparent}
-#hub .color-pop .hue-dial{width:128px;height:128px;border-radius:50%;position:relative;touch-action:none;cursor:crosshair}
+#hub .color-pop .hue-dial{width:128px;height:128px;border-radius:50%;position:relative;touch-action:none;cursor:grab}
 .hue-dial:before{content:"";inset:0;position:absolute;border-radius:inherit;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);mask:radial-gradient(circle,transparent 45px,#000 46px)}
+.hue-dial:active{cursor:grabbing}
+.hue-dial .hue-handle{position:absolute;left:50%;top:50%;width:16.5px;height:16.5px;margin:-8.25px;box-sizing:border-box;border:2px solid white;border-radius:50%;box-shadow:0 0 2px #17223699,inset 0 0 2px #17223680;pointer-events:none}
 .hue-dial canvas{position:absolute;inset:-4px;width:136px;height:136px;pointer-events:none}
 .ink-options input[type=range]::-webkit-slider-thumb{content:"";display:block;box-sizing:border-box;appearance:none;width:16px;height:16px;background:var(--chosen);border:3px solid #fff;border-radius:50%;box-shadow:0 1px 5px #0007,0 0 0 1px #0003}
 #hub .color-pop .apply-ink{position:absolute;left:35px;top:39px;width:82px;height:82px;border-radius:50%;background:transparent;cursor:pointer}

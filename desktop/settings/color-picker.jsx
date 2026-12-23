@@ -127,6 +127,7 @@ export function ColorPicker({value,apply,close}){
       onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);angle(e)}}
       onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)) angle(e)}}>
       <GlassDrop hue={h} rgb={rgb}/>
+      <span aria-hidden="true" className="hue-handle" style={{transform:'rotate('+h+'deg) translateY(-54px)'}}/>
     </div>
     <button className="apply-ink" aria-label={t('完成')} title={t('完成')} onClick={()=>accept(rgb)}/>
     <div className="ink-options">

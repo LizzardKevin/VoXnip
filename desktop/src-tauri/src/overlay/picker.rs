@@ -178,6 +178,31 @@ impl Picker {
                 alpha * (1. - 0.14 * join),
             )
         });
+
+        // A white drag handle needs a quiet outside edge even on yellow.
+        let tip_x = mid.0 as f32 + 54. * scale * sin;
+        let tip_y = mid.1 as f32 - 54. * scale * cos;
+        let span = self.screen.px(11);
+        c.gradient(
+            Area::new(
+                tip_x as i32 - span,
+                tip_y as i32 - span,
+                span * 2 + 1,
+                span * 2 + 1,
+            ),
+            |x, y| {
+                let offset = ((x as f32 - tip_x).hypot(y as f32 - tip_y) - 7.25 * scale).abs();
+                let white = (scale + 0.5 - offset).clamp(0., 1.);
+                let shadow = (1. - offset / (2.7 * scale)).max(0.) * 0.48;
+                let opacity = white + shadow * (1. - white);
+                let color = paint::mix(
+                    0x172236,
+                    0xffffff,
+                    (256. * white / opacity.max(0.001)) as u32,
+                );
+                (color, opacity)
+            },
+        );
     }
 
     pub fn draw(&self, c: &mut Palette<'_>, o: &Options) {
@@ -287,6 +312,8 @@ mod tests {
             picker.press(picker.at(290, 76));
             assert_eq!(picker.rgb, 0xffffff);
             picker.release();
+            picker.press(picker.at(76, 25));
+            picker.release();
             picker.recent = vec![0x123456; 10];
             assert!(matches!(
                 picker.press(picker.swatch(9)),
@@ -301,7 +328,7 @@ mod tests {
                     let mut pixels = vec![0xff8499ae; 1920 * 1080];
                     let mut canvas = Palette::new(&mut pixels, 1920, 1080);
                     picker.draw(&mut canvas, &o);
-                    assert_eq!(canvas.labels[0].text, "#FFFFFF");
+                    assert_eq!(canvas.labels[0].text, "#FF0000");
                     let Point(cx, cy) = picker.at(76, 80);
                     for dy in -10..=10 {
                         for dx in -10..=10 {
@@ -312,6 +339,14 @@ mod tests {
                             );
                         }
                     }
+                    let scale = dpi as f32 / 96.;
+                    let tip_y = cy - (54. * scale).round() as i32;
+                    let tip_x = cx + (7.25 * scale).round() as i32;
+                    assert_eq!(
+                        pixels[(tip_y * 1920 + tip_x) as usize] & 0xffffff,
+                        0xffffff,
+                        "drag handle must stay visible"
+                    );
                     let Point(x, y) = picker.swatch(9);
                     assert_eq!(pixels[(y * 1920 + x) as usize] & 0xffffff, 0x123456);
                 }
