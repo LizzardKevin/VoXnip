@@ -128,12 +128,25 @@ impl Scene<'_> {
     }
 
     pub(super) fn set(&mut self, p: Param) {
+        if let Param::Color(color) = p {
+            crate::colors::remember_color(color);
+        }
         self.board.set(p);
         if let Some(input) = self.input.as_mut() {
             input.restyle(&mut self.board);
             input.focus();
         }
         self.reflow();
+    }
+
+    pub(in crate::overlay) fn close_picker(&mut self, color: Option<u32>) {
+        self.picker = None;
+        if let Some(color) = color {
+            self.set(Param::Color(color));
+        } else if let Some(input) = &self.input {
+            input.focus();
+        }
+        self.dirty = true;
     }
 
     fn start_translation(&mut self) -> Next {
@@ -302,13 +315,15 @@ impl Scene<'_> {
             }
 
             Cmd::Palette => {
-                if let Some(color) = dialogs::color(
-                    self.owner,
+                self.picker = Some(super::super::picker::Picker::new(
+                    self.pointer,
+                    Screen::at(self.desktop, self.pointer),
                     self.board.style().color,
-                    self.board.tools.palette,
-                ) {
-                    self.set(Param::Color(color));
-                }
+                ));
+                self.click_origin = None;
+                self.pending = None;
+                self.reflow();
+                return Ok(Next::Stay);
             }
             Cmd::Font => {
                 if let Some(name) = dialogs::font(self.owner, &self.board.style().face) {

@@ -1,0 +1,263 @@
+use super::{
+    layout::{Area, Point},
+    paint::{self, Palette},
+    screen::Screen,
+    toolbar::Icon,
+    Options,
+};
+use std::f32::consts::TAU;
+
+#[derive(Clone, Copy)]
+enum Drag {
+    Hue,
+    Sat,
+    Light,
+}
+
+pub(super) enum Action {
+    Stay,
+    Cancel,
+    Apply(u32),
+}
+
+pub(super) struct Picker {
+    pub(super) panel: Area,
+    pub(super) screen: Screen,
+    h: f32,
+    s: f32,
+    l: f32,
+    pub rgb: u32,
+    pub(super) recent: Vec<u32>,
+    drag: Option<Drag>,
+}
+
+fn rgb(h: f32, s: f32, l: f32) -> u32 {
+    let a = s * l.min(1. - l);
+    let channel = |n: f32| {
+        let k = (n + h * 12.).rem_euclid(12.);
+        ((l - a * (k - 3.).min(9. - k).clamp(-1., 1.)) * 255.).round() as u32
+    };
+    channel(0.) << 16 | channel(8.) << 8 | channel(4.)
+}
+
+impl Picker {
+    pub fn new(p: Point, screen: Screen, color: u32) -> Self {
+        let px = |n| screen.px(n);
+        let work = screen.work;
+        let y = if p.1 + px(172) <= work.bottom() {
+            p.1 + px(12)
+        } else {
+            p.1 - px(172)
+        };
+        let panel = work.fit(p.0 - px(76), y, px(310), px(160));
+        let (h, s, l) = paint::hsl(color);
+        Self {
+            panel,
+            screen,
+            h: h as f32 / 360.,
+            s: s as f32 / 100.,
+            l: l as f32 / 100.,
+            rgb: color,
+            recent: crate::colors::recent_colors(),
+            drag: None,
+        }
+    }
+    fn at(&self, x: i32, y: i32) -> Point {
+        self.panel
+            .pos()
+            .offset(self.screen.px(x), self.screen.px(y))
+    }
+    fn swatch(&self, i: usize) -> Point {
+        self.at(169 + 29 * (i % 5) as i32, 108 + 28 * (i / 5) as i32)
+    }
+    pub fn press(&mut self, p: Point) -> Action {
+        let px = |v| self.screen.px(v);
+        if !self.panel.contains(p) || self.at(287, 21).close(p, px(13)) {
+            return Action::Cancel;
+        }
+        let Point(x, y) = p.minus(self.at(76, 80));
+        let radius = (x as f32).hypot(y as f32);
+        if radius <= px(42) as f32 {
+            return Action::Apply(self.rgb);
+        }
+        for (i, &color) in self.recent.iter().enumerate() {
+            if self.swatch(i).close(p, px(12)) {
+                return Action::Apply(color);
+            }
+        }
+        self.drag = if radius <= px(68) as f32 {
+            Some(Drag::Hue)
+        } else if p.0 >= self.at(163, 0).0 && p.0 <= self.at(301, 0).0 {
+            [(49, Drag::Sat), (76, Drag::Light)]
+                .into_iter()
+                .find_map(|(y, drag)| ((p.1 - self.at(0, y).1).abs() <= px(12)).then_some(drag))
+        } else {
+            None
+        };
+        self.move_to(p);
+        Action::Stay
+    }
+    pub fn release(&mut self) {
+        self.drag = None;
+    }
+    pub fn move_to(&mut self, p: Point) -> bool {
+        let Some(drag) = self.drag else { return false };
+        let value = ((p.0 - self.at(176, 0).0) as f32 / self.screen.px(114) as f32).clamp(0., 1.);
+        match drag {
+            Drag::Hue => {
+                let Point(x, y) = p.minus(self.at(76, 80));
+                self.h = ((x as f32).atan2(-y as f32) / TAU).rem_euclid(1.);
+                if self.s == 0. {
+                    self.s = 1.;
+                }
+                if self.l == 0. || self.l == 1. {
+                    self.l = 0.5;
+                }
+            }
+            Drag::Sat => self.s = value,
+            Drag::Light => self.l = value,
+        }
+        self.rgb = rgb(self.h, self.s, self.l);
+        true
+    }
+
+    pub fn draw(&self, c: &mut Palette<'_>, o: &Options) {
+        let px = |n| self.screen.px(n);
+        let ink = if o.dark { 0xf6f9ff } else { 0x152030 };
+        c.labels
+            .retain(|l| l.area.intersection(self.panel).is_none());
+        c.panel(self.panel, px(21), self.screen, o);
+        let mid = self.at(76, 80);
+        let r = px(55);
+        let handle = |c: &mut Palette<'_>, p: Point, color: u32| {
+            c.dot(p, px(18), 0x253041);
+            c.dot(p, px(16), 0xffffff);
+            c.dot(p, px(11), color);
+        };
+        let rim = px(9);
+        let side = r + rim + 1;
+        c.gradient(
+            Area::new(mid.0 - side, mid.1 - side, side * 2, side * 2),
+            |x, y| {
+                let x = (x - mid.0) as f32;
+                let y = (y - mid.1) as f32;
+                let a = rim as f32 + 0.5 - (x.hypot(y) - r as f32).abs();
+                if a <= 0. {
+                    return (0, 0.);
+                }
+                (rgb(x.atan2(-y) / TAU, 1., 0.5), a)
+            },
+        );
+        let angle = self.h * TAU;
+        handle(
+            c,
+            mid.offset(
+                (r as f32 * angle.sin()).round() as i32,
+                -(r as f32 * angle.cos()).round() as i32,
+            ),
+            rgb(self.h, 1., 0.5),
+        );
+        c.dot(mid, px(82), self.rgb);
+        let fg = paint::contrast(self.rgb);
+        c.icon(Icon::Check, mid, px(24), fg, fg);
+        c.label(
+            Area::new(self.at(154, 9).0, self.at(0, 9).1, px(93), px(24)),
+            format!("#{:06X}", self.rgb),
+            px(14),
+            ink,
+        );
+        c.icon(Icon::X, self.at(287, 21), px(15), ink, ink);
+        for (name, y, value) in [("S", 49, self.s), ("L", 76, self.l)] {
+            let start = self.at(176, y);
+            c.label(
+                Area::new(self.at(148, 0).0, start.1 - px(10), px(18), px(20)),
+                name,
+                px(12),
+                ink,
+            );
+            let width = px(114);
+            let color = |t| {
+                if y == 49 {
+                    rgb(self.h, t, self.l)
+                } else {
+                    rgb(self.h, self.s, t)
+                }
+            };
+            let radius = px(5);
+            c.gradient(
+                Area::new(
+                    start.0 - radius,
+                    start.1 - radius,
+                    width + 2 * radius + 1,
+                    radius * 2 + 1,
+                ),
+                |x, y| {
+                    let t = (x - start.0).clamp(0, width);
+                    let d = ((x - start.0 - t) as f32).hypot((y - start.1) as f32);
+                    (color(t as f32 / width as f32), radius as f32 + 0.5 - d)
+                },
+            );
+            handle(
+                c,
+                start.offset((width as f32 * value).round() as i32, 0),
+                self.rgb,
+            );
+        }
+        for i in 0..10 {
+            let center = self.swatch(i);
+            let side = px(23);
+            let rect = Area::new(center.0 - side / 2, center.1 - side / 2, side, side);
+            c.rounded(rect, px(8), ink, 45);
+            if let Some(&color) = self.recent.get(i) {
+                c.rounded(rect.inset(px(1)), px(7), color, 256);
+                if color == self.rgb {
+                    let fg = paint::contrast(color);
+                    c.icon(Icon::Check, center, px(14), fg, fg);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wheel_rails_and_history_align_at_screen_edges() {
+        for dpi in [96, 120, 144, 192] {
+            let mut screen = Screen::test();
+            screen.dpi = dpi;
+            let mut picker = Picker::new(Point(1919, 1079), screen, 0xffffff);
+            assert_eq!(picker.panel.intersection(screen.work), Some(picker.panel));
+            assert!(matches!(picker.press(picker.at(76, 25)), Action::Stay));
+            assert_eq!(picker.rgb, 0xff0000);
+            picker.release();
+            picker.press(picker.at(176, 49));
+            assert_eq!(picker.rgb, 0x808080);
+            picker.release();
+            picker.press(picker.at(290, 76));
+            assert_eq!(picker.rgb, 0xffffff);
+            picker.release();
+            picker.recent = vec![0x123456; 10];
+            assert!(matches!(
+                picker.press(picker.swatch(9)),
+                Action::Apply(0x123456)
+            ));
+            assert!(matches!(picker.press(Point(0, 0)), Action::Cancel));
+            for dark in [true, false] {
+                for glass in [true, false] {
+                    let mut o = crate::config::Config::default().options();
+                    o.dark = dark;
+                    o.glass = glass;
+                    let mut pixels = vec![0xff8499ae; 1920 * 1080];
+                    let mut canvas = Palette::new(&mut pixels, 1920, 1080);
+                    picker.draw(&mut canvas, &o);
+                    assert_eq!(canvas.labels[0].text, "#FFFFFF");
+                    let Point(x, y) = picker.swatch(9);
+                    assert_eq!(pixels[(y * 1920 + x) as usize] & 0xffffff, 0x123456);
+                }
+            }
+        }
+    }
+}

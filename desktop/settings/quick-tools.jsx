@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
 import { Row, Select } from './controls'
 import { SettingsSheet } from './plugin-settings'
+import { ColorPicker } from './color-picker'
 import defaults from '../editor.json'
 
 
@@ -14,6 +15,7 @@ function choice(value) {
 
 function RingSettings({options, close}) {
   const {t, api, values, set, accent} = useHub()
+  const [picking,showPicker]=useState(false)
   const [index, select] = useState(0)
   const ring = values.ring || defaults.ring
   const active = ring[index]
@@ -50,9 +52,10 @@ function RingSettings({options, close}) {
         {active.kind==='swatch' && <div className="ring-swatches">{colors.map((c,i)=>
           <button key={i} style={{background:c}} aria-label={t('跟随色板')+' '+(i+1)} aria-pressed={active.index===i} onClick={()=>change({kind:'swatch',index:i})}/>
         )}</div>}
-        {active.kind==='color' && <label className="ring-color">
-          <input type="color" value={active.color} onChange={e=>change({kind:'color',color:e.target.value})}/>{active.color.toUpperCase()}
-        </label>}
+        {active.kind==='color' && <button className="ring-color" onClick={()=>showPicker(true)}>
+          <i style={{background:active.color}}/>{active.color.toUpperCase()}
+        </button>}
+        {picking&&<ColorPicker value={active.color} close={()=>showPicker(false)} apply={color=>change({kind:'color',color})}/>}
         <button className="quiet" onClick={()=>set('ring',structuredClone(defaults.ring))}>{t('重置轮盘')}</button>
       </div>
     </div>

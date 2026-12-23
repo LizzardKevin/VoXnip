@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod colors;
 mod compact;
 mod component_file;
 mod components;
@@ -301,6 +302,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         app.path().app_local_data_dir()?
     };
+    colors::init(base.join("recent-colors.json"));
     let file = base.join("settings.json");
     let default_folder = if cfg!(feature = "acceptance") {
         base.join("export")
@@ -479,6 +481,8 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             preferences,
+            colors::recent_colors,
+            colors::remember_color,
             history::history_list,
             history::history_image,
             history::history_action,

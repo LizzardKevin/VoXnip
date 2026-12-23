@@ -108,6 +108,8 @@ async function test() {
           Channel: class {},
           async invoke(command, args) {
             switch (command) {
+              case 'recent_colors': return window.recentColors || []
+              case 'remember_color': window.recentColors=[args.color]; return
               case 'check_updates':
                 window.updateCalls = (window.updateCalls || 0) + 1
                 if (window.updateError) throw window.updateError
@@ -759,7 +761,9 @@ async function test() {
     assert.ok(await slots.first().locator('svg').count())
     await slots.nth(2).click()
     await page.locator('.ring-options select').first().selectOption('color')
-    await page.locator('.ring-color input').fill('#315fac')
+    await click('.ring-color')
+    await page.locator('.color-pop input[aria-label=HEX]').fill('#315fac')
+    await click('.apply-ink')
     await slots.nth(4).click()
     await page.locator('.ring-options select').last().selectOption('arrow:polyline')
     assert.deepEqual((await saved()).editor.ring[2],{kind:'color',color:'#315fac'})
@@ -767,6 +771,13 @@ async function test() {
     await page.keyboard.press('Escape')
     await page.locator('.ring-editor').waitFor({state:'detached'})
     assert.equal(await page.locator('.hub-palette button').count()>=6,true)
+    await page.locator('.hub-palette button').nth(1).dblclick()
+    await page.locator('.ink-recent button[title="#315fac"]').waitFor()
+    assert.equal(await page.locator('.ink-recent > *').count(),10)
+    assert.equal(await page.locator('.ink-options input[type=range]').count(),2)
+    await page.locator('.hue-dial').click({position:{x:64,y:9}})
+    await page.keyboard.press('Escape')
+    await page.locator('.color-pop').waitFor({state:'detached'})
     await first.selectOption('move')
     await nav(2)
     await auto.click()

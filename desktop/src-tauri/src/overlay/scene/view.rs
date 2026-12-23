@@ -215,6 +215,10 @@ impl Scene<'_> {
             );
         }
         canvas.tools(bars, o, screen, self.hover, self.assist.level());
+        if let Some(picker) = &self.picker {
+            picker.draw(canvas, o);
+            return;
+        }
         if self.draw_ring(canvas) {
             return;
         }

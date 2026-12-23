@@ -50,7 +50,7 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
     let g = ((a & 0xff00) * i + (b & 0xff00) * t) >> 8;
     0xff000000 | (rb & 0xff00ff) | (g & 0xff00)
 }
-fn contrast(c: u32) -> u32 {
+pub(super) fn contrast(c: u32) -> u32 {
     if (c >> 16 & 255) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114 >= 154000 {
         0x111a24
     } else {
@@ -95,6 +95,21 @@ impl<'a> Palette<'a> {
     }
     fn index(&self, x: i32, y: i32) -> usize {
         (y * self.bounds.width + x) as usize
+    }
+    pub(super) fn gradient(&mut self, area: Area, sample: impl Fn(i32, i32) -> (u32, f32)) {
+        let Some(area) = area.intersection(self.bounds) else {
+            return;
+        };
+        self.damage.add(area);
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let (color, coverage) = sample(x, y);
+                if coverage > 0. {
+                    let i = self.index(x, y);
+                    self.pixels[i] = mix(self.pixels[i], color, (coverage.min(1.) * 256.) as u32);
+                }
+            }
+        }
     }
     fn get(&self, p: Point) -> u32 {
         let p = self.bounds.clamp(p);

@@ -883,3 +883,36 @@ fn translate_menu_can_change_target_without_overwriting_defaults() {
         assert!(s.board.crop().is_some());
     })
 }
+
+#[test]
+fn custom_palette_is_transient_until_the_user_applies_a_color() {
+    with_scene(|s| {
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        let original = s.board.style().color;
+        let crop = s.board.crop().unwrap();
+        let render = |s: &Scene| {
+            let mut pixels = vec![0xffeeeeee; (crop.width * crop.height) as usize];
+            assert!(s.board.render(&mut pixels, crop));
+            pixels
+        };
+        let before = render(s);
+        for accept in [false, true] {
+            s.command(Cmd::Palette).unwrap();
+            let picker = s.picker.as_mut().unwrap();
+            let area = picker.panel;
+            let at = area
+                .pos()
+                .offset(picker.screen.px(76), picker.screen.px(25));
+            picker.press(at);
+            picker.release();
+            assert_eq!(s.board.style().color, original);
+            assert_eq!(render(s), before);
+            s.close_picker(accept.then_some(0x175ea9));
+            assert!(s.picker.is_none());
+            assert_eq!(
+                s.board.style().color,
+                if accept { 0x175ea9 } else { original }
+            );
+        }
+    });
+}

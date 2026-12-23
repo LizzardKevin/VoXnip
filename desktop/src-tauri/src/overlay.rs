@@ -7,6 +7,7 @@ mod graphics;
 mod input;
 mod layout;
 mod paint;
+mod picker;
 mod scene;
 mod screen;
 mod snap;
@@ -779,6 +780,70 @@ unsafe fn dispatch(
     hwnd: HWND,
     msg: &MSG,
 ) -> Result<Next, String> {
+    let desktop = s.desktop();
+    if let Some(picker) = &mut s.picker {
+        use picker::Action;
+        let point = Point::mouse(msg, desktop);
+        let action = match msg.message {
+            WM_MOUSEMOVE => {
+                s.dirty |= picker.move_to(point);
+                SetCursor(LoadCursorW(null_mut(), IDC_ARROW));
+                Action::Stay
+            }
+            WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                let result = picker.press(point);
+                if matches!(result, Action::Stay) {
+                    SetCapture(hwnd);
+                }
+                s.dirty = true;
+                result
+            }
+            WM_LBUTTONUP => {
+                s.dirty |= picker.move_to(point);
+                picker.release();
+                if GetCapture() == hwnd {
+                    ReleaseCapture();
+                }
+                Action::Stay
+            }
+            WM_CAPTURECHANGED => {
+                picker.release();
+                Action::Stay
+            }
+            WM_RBUTTONDOWN | WM_CANCELMODE => Action::Cancel,
+            WM_KEYDOWN | WM_SYSKEYDOWN | crate::shortcuts::PRESELECT => match msg.wParam as u16 {
+                VK_ESCAPE => Action::Cancel,
+                VK_RETURN => Action::Apply(picker.rgb),
+                _ => Action::Stay,
+            },
+            WM_CLOSE if msg.hwnd == hwnd => return Ok(Next::Cancel),
+            WM_PAINT if msg.hwnd == hwnd => {
+                frame.paint(hwnd, s)?;
+                Action::Stay
+            }
+            WM_TIMER if msg.wParam == 1 => {
+                s.tick();
+                Action::Stay
+            }
+            _ => {
+                if !(WM_KEYFIRST..=WM_KEYLAST).contains(&msg.message)
+                    && !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&msg.message)
+                {
+                    DispatchMessageW(msg);
+                }
+                Action::Stay
+            }
+        };
+        if !matches!(action, Action::Stay) && GetCapture() == hwnd {
+            ReleaseCapture();
+        }
+        match action {
+            Action::Stay => {}
+            Action::Apply(color) => s.close_picker(Some(color)),
+            Action::Cancel => s.close_picker(None),
+        }
+        return Ok(Next::Stay);
+    }
     if msg.hwnd != hwnd {
         if s.input.as_ref().is_some_and(|edit| edit.hwnd == msg.hwnd) {
             s.dispatch_input(msg)
@@ -787,7 +852,6 @@ unsafe fn dispatch(
         }
         return Ok(Next::Stay);
     }
-    let desktop = s.desktop();
     let button = || Point::mouse(msg, desktop);
     if s.ring_active() {
         match msg.message {

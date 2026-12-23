@@ -124,19 +124,3 @@ pub fn choose_file(owner: RawWindow, filter: &str) -> Option<std::path::PathBuf>
     let end = buffer.iter().position(|&unit| unit == 0)?;
     Some(OsString::from_wide(&buffer[..end]).into())
 }
-
-pub fn color(owner: RawWindow, rgb: u32, palette: [u32; 6]) -> Option<u32> {
-    let mut custom = [0xffffff; 16];
-    for (dst, c) in custom.iter_mut().zip(palette) {
-        *dst = c.swap_bytes() >> 8
-    }
-    let mut dialog = CHOOSECOLORW {
-        lStructSize: size_of::<CHOOSECOLORW>() as u32,
-        hwndOwner: owner,
-        rgbResult: rgb.swap_bytes() >> 8,
-        lpCustColors: custom.as_mut_ptr(),
-        Flags: CC_RGBINIT | CC_FULLOPEN,
-        ..Default::default()
-    };
-    (unsafe { ChooseColorW(&mut dialog) } != 0).then(|| dialog.rgbResult.swap_bytes() >> 8)
-}

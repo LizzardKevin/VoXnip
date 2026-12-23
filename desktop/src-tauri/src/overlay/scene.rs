@@ -159,6 +159,7 @@ pub struct Scene<'a> {
     panels: Vec<Panel>,
     drag: Drag,
     ring: Option<ring::Ring>,
+    pub(super) picker: Option<super::picker::Picker>,
     pointer: Point,
     last_motion: u32,
     ink_start: Option<u32>,
@@ -255,6 +256,7 @@ impl<'a> Scene<'a> {
             panels: vec![],
             drag: Drag::Idle,
             ring: None,
+            picker: None,
             buttons: Modifiers::default(),
             detector: Detector::new(
                 desktop,

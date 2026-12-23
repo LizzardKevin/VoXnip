@@ -2,6 +2,10 @@ import { tr } from '../../prototype/locale'
 import { pluginLabels } from './plugin-labels'
 import { historyLabels } from './history-labels'
 const local = {
+  色相: ['Hue','Teinte','色相','Tono','색상'],
+  饱和度: ['Saturation','Saturation','彩度','Saturación','채도'],
+  亮度: ['Lightness','Luminosité','明度','Luminosidad','명도'],
+  最近颜色: ['Recent colors','Couleurs récentes','最近の色','Colores recientes','최근 색상'],
   常驻智能吸附: ['Always snap','Accrochage permanent','常に自動吸着','Ajuste permanente','항상 자동 맞춤'],
   '单击选择窗口或控件，拖动自由框选，按住 Alt 暂停吸附': ['Click to snap, drag to select freely. Hold Alt to pause.', 'Cliquez pour ajuster, faites glisser librement. Alt pour suspendre.', 'クリックで吸着、ドラッグで自由選択。Alt で一時停止。','Clic para ajustar, arrastra para seleccionar. Alt para pausar.', '클릭으로 맞추고 드래그로 자유 선택합니다. Alt로 일시 중지합니다.'],
   '按 {key}，单击吸附或拖动框选。': ['Press {key}, then click to snap or drag to select.', 'Appuyez sur {key}, puis cliquez ou faites glisser.', '{key} を押し、クリックで吸着、ドラッグで自由選択。', 'Pulsa {key} y haz clic o arrastra para seleccionar.', '{key} 누른 뒤 클릭으로 맞추거나 드래그하세요.'],

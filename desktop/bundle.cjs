@@ -64,6 +64,7 @@ fs.writeFileSync(
     fs.readFileSync(path.join(__dirname, 'settings/quick-tools.css'), 'utf8'),
     fs.readFileSync(path.join(__dirname, 'desktop.css'), 'utf8'),
     fs.readFileSync(path.join(__dirname, 'settings/history.css'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, 'settings/color-picker.css'), 'utf8'),
   ].join('\n')
 )
 fs.copyFileSync(path.join(__dirname, 'preview.webp'), path.join(web, 'preview.webp'))

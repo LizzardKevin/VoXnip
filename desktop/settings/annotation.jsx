@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
-import { Pens, Reorder, ToolGlyph } from '../../prototype/customize'
+import { Pens } from './color-picker'
+import { Reorder, ToolGlyph } from '../../prototype/customize'
 import { Field, Row, Section, Select } from './controls'
 import { useMatches } from './search'
 import { QuickTools } from './quick-tools'

@@ -239,3 +239,53 @@ fn eyedropper_cannot_read_a_pixel_from_under_a_cover() {
         0xabcdab
     );
 }
+
+#[test]
+fn native_palette_preserves_recent_colors_on_glass() {
+    use super::super::{picker::Picker, screen::Screen};
+    let mut surface = unsafe { Surface::new(540, 300).unwrap() };
+    let mut options = crate::config::Config::default().options();
+    let screen = Screen {
+        dpi: 144,
+        ..Screen::test()
+    };
+    let mut picker = Picker::new(Point(151, 14), screen, 0xf4e852);
+    picker.recent = vec![
+        0xfa736d, 0xffb574, 0xffde72, 0xaff590, 0x71e5bd, 0x77bdfa, 0xae99f2, 0xeb92c3, 0xffffff,
+        0x20252d,
+    ];
+    for dark in [false, true] {
+        options.glass = true;
+        options.dark = dark;
+        for (i, p) in surface.data_mut().iter_mut().enumerate() {
+            *p = if i % 540 > i / 540 + 100 {
+                0xff416384
+            } else {
+                0xffb09070
+            };
+        }
+        let dc = surface.dc;
+        let mut canvas = Palette::new(surface.data_mut(), 540, 300);
+        picker.draw(&mut canvas, &options);
+        unsafe {
+            SetBkMode(dc, TRANSPARENT as i32);
+            for label in canvas.labels {
+                draw_label(dc, label, "zh");
+            }
+            GdiFlush();
+        }
+        let image = crop_image(surface.data(), 540, Area::new(0, 0, 540, 300));
+        assert_eq!(image.pixels[138 * 540 + 180] & 0xffffff, 0xf4e852);
+        if let Some(dir) = std::env::var_os("VOXNIP_TEST_ACTIONS") {
+            std::fs::write(
+                std::path::Path::new(&dir).join(if dark {
+                    "picker-dark.png"
+                } else {
+                    "picker-light.png"
+                }),
+                image.png().unwrap(),
+            )
+            .unwrap();
+        }
+    }
+}
