@@ -121,5 +121,5 @@
 - **草稿与隐私**　微信只尝试粘贴图片。部分微信 4.2 窗口需要在本机核对输入框外观和光标，不识别聊天文字。切换输入位置、密码框、终端或权限不同都可能阻止回填。中途复制了别的内容时先保留新内容。敏感信息建议用纯色实心遮盖，分享前检查最终结果。
 - **回放与声音**　回放由保留的标注重建，遮挡从第一帧生效。依赖 Windows 媒体组件。右击播放可保存实况原件，接收端可能只显示 JPEG 封面。默认不含原声。若开启「实况包含原声」，改转写不会改录音。[读取实况原件](agents/read-motion-photo/SKILL.md)
 - **迁移与更新**　首次解压与升级不同。升级前退出程序并备份，保留原有 `Data`，不要覆盖里面的设置、模型和插件。默认保存到 `Data/Captures`。登录自启和自动更新默认关闭，退出后释放快捷键。更新只检查带匹配签名资源的稳定版，预发布不会触发。签名可核对来源和完整性。只运行可信插件。
-- **主题与许可**　六套主题均使用原创图标。软件名称只说明配色灵感，不代表合作或授权。第三方声明见包内 `THIRD-PARTY-NOTICES.txt`。使用或再分发 Agent 的微软运行库须同意并遵守 `AGENT-TERMS.txt`，不使用时可选基础版。
+- **主题与许可**　六套主题都微调了图标。软件名称只说明配色灵感，不代表合作或授权。第三方声明见包内 `THIRD-PARTY-NOTICES.txt`。使用或再分发 Agent 的微软运行库须同意并遵守 `AGENT-TERMS.txt`，不使用时可选基础版。
 - **开源与致谢**　[MIT](LICENSE) · [源码构建](docs/build.md) · [路线图](ROADMAP.md)。交互参考 [RustPin](https://github.com/just4pepsi/RustPin)、[AirSnip](https://github.com/bd-dxg/airsnip) 和 [Snippy](https://github.com/copypastedusername/snippy)。[Liquid Glass](prototype/vendor/liquid-glass/UPSTREAM)、[Noto Sans SC](https://github.com/notofonts/noto-cjk) 与第三方组件遵循各自许可。
