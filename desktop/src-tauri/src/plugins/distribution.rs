@@ -13,7 +13,7 @@ use tokio::sync::watch;
 
 const ASSET: &str = concat!(
     "VoXnip-Agent-llama3-",
-    env!("CARGO_PKG_VERSION"),
+    env!("AGENT_VERSION"),
     "-windows-x64.vxplugin"
 );
 const LIMIT: u64 = 40 * 1024 * 1024;
@@ -91,7 +91,7 @@ pub fn cancel_agent_fetch() {
 }
 
 fn official_agent(info: &Info) -> bool {
-    info.official_agent() && info.version == env!("CARGO_PKG_VERSION")
+    info.official_agent() && info.version == env!("AGENT_VERSION")
 }
 
 fn present(path: &Path) -> Result<bool, String> {
@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn identity_requires_the_official_signed_agent() {
         let valid = serde_json::json!({
-            "id":"org.voxnip.qwen", "version":env!("CARGO_PKG_VERSION"), "format":2, "capability":"compact", "protocol":"agent-text/3",
+            "id":"org.voxnip.qwen", "version":env!("AGENT_VERSION"), "format":2, "capability":"compact", "protocol":"agent-text/3",
             "access":["annotation.text","selection.image"], "signed":true, "official":true, "development":false,
             "keyId":"voxnip-release-1", "name":{}, "publisher":"VoXnip", "fingerprint":"",
             "enabled":false, "active":false, "canRollback":false

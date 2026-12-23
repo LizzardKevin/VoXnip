@@ -1,6 +1,8 @@
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
 > This branch contains the [0.1.1 local test build](docs/testing-0.1.1.md). The guide and downloads below are for 0.1.0.
+>
+> In this test build, the first-use prompt opens when you click Download model or Use model. Describe selection runs immediately. You can change languages per capture, translate mixed English and Japanese, or translate just the text selected in OCR.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">

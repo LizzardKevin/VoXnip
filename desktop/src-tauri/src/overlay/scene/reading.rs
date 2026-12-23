@@ -92,7 +92,10 @@ impl TextLayer {
             }
             Some(range)
         } else {
-            Some(run.range())
+            let glyph = run.at(p.0);
+            if self.text[glyph.clone()].chars().any(|ch|matches!(ch,'\u{3040}'..='\u{30ff}'|'\u{3400}'..='\u{9fff}'|'\u{ac00}'..='\u{d7a3}')) {
+                Some(glyph)
+            } else {Some(run.range())}
         };
     }
 
@@ -145,6 +148,34 @@ impl Scene<'_> {
             self.reading = Some(TextLayer::new(result, crop));
         }
         self.reflow();
+    }
+    pub fn has_selected_input(&self) -> bool {
+        self.selected_text().is_some()
+    }
+    pub(crate) fn selected_payload(&self) -> Option<crate::plugins::image::SelectedText> {
+        let layer = self.reading.as_ref()?;
+        let sel = layer.selection.as_ref()?;
+        let crop = self.board.crop()?;
+        let (mut left, mut top, mut right, mut bottom) =
+            (crop.right(), crop.bottom(), crop.x, crop.y);
+        for run in &layer.runs {
+            let x = run.x(sel.start);
+            let end = run.x(sel.end);
+            if x >= end {
+                continue;
+            }
+            left = left.min(x);
+            right = right.max(end);
+            top = top.min(run.area.y);
+            bottom = bottom.max(run.area.bottom());
+        }
+        if left >= right || top >= bottom {
+            return None;
+        }
+        Some(crate::plugins::image::SelectedText {
+            text: layer.text[sel.clone()].to_owned(),
+            area: [left - crop.x, top - crop.y, right - left, bottom - top],
+        })
     }
     pub(super) fn selected_text(&self) -> Option<&str> {
         let layer = self.reading.as_ref()?;

@@ -12,6 +12,18 @@ impl Scene<'_> {
         if self.input.is_some() || !matches!(self.drag, Drag::Idle) {
             return Ok(Next::Stay);
         }
+        if self.ui.pair.is_some() {
+            if self.ui.menu.is_some() && matches!(key, VK_UP | VK_DOWN | VK_RETURN) {
+                return self.menu_key(key);
+            }
+            if self.processing.is_none() {
+                return if key == VK_RETURN {
+                    self.command(Cmd::TranslateNow)
+                } else {
+                    Ok(Next::Stay)
+                };
+            }
+        }
         if self.processing.is_some() {
             return self.process_key(key, ctrl);
         }
@@ -62,6 +74,13 @@ impl Scene<'_> {
         }
         if self.ink.dismiss() {
             self.dirty = true;
+            return Next::Stay;
+        }
+        if self.ui.pair.is_some() {
+            if self.ui.menu.take().is_none() {
+                self.discard_processed();
+            }
+            self.reflow();
             return Next::Stay;
         }
         if self.processing.is_some() {
@@ -119,16 +138,70 @@ impl Scene<'_> {
 
     pub(super) fn command(&mut self, cmd: Cmd) -> Result<Next, String> {
         self.ink.reset();
-        self.ui.menu = None;
+        let previous_menu = self.ui.menu.take();
         self.notice = None;
         if self.ui.copy_text && matches!(cmd, Cmd::Done | Cmd::CopyNotes) {
             return Ok(Next::CopyText);
+        }
+        if let Some(mut pair) = self.ui.pair {
+            match cmd {
+                Cmd::Language(_) => {
+                    self.ui.menu = (previous_menu != Some(cmd)).then_some(cmd);
+                    self.reflow();
+                    return Ok(Next::Stay);
+                }
+                Cmd::SetLanguage(source, code) => pair.set(source, code),
+                Cmd::SwapLanguages => pair.swap(),
+                Cmd::TranslateNow => {
+                    if pair.source == pair.target {
+                        self.notify("原文与目标语言相同，请切换翻译方向");
+                        return Ok(Next::Stay);
+                    }
+                    return Ok(Next::Read(crate::plugins::Kind::Translate));
+                }
+                Cmd::Cancel => {
+                    self.discard_processed();
+                    return Ok(Next::Stay);
+                }
+                Cmd::ApplyResult => {
+                    self.apply_processed();
+                    return Ok(Next::Stay);
+                }
+                _ => return Ok(Next::Stay),
+            }
+            if self.ui.pair != Some(pair) {
+                self.review = None;
+                self.processing = None;
+                self.ui.recognized = false;
+                self.ui.pair = Some(pair);
+            }
+            self.reflow();
+            return Ok(Next::Stay);
         }
         if self.processing.is_some() {
             match cmd {
                 Cmd::Cancel => self.discard_processed(),
                 Cmd::ApplyResult => self.apply_processed(),
                 _ => {}
+            }
+            return Ok(Next::Stay);
+        }
+        let cmd = match cmd {
+            Cmd::Recognize(kind)
+                if self.selected_text().is_some() && self.ui.text_actions.contains(&kind) =>
+            {
+                Cmd::ProcessText(kind)
+            }
+            other => other,
+        };
+        if let Cmd::ProcessText(kind) = cmd {
+            if self.ui.text_actions.contains(&kind) && self.selected_text().is_some() {
+                if kind == crate::plugins::Kind::Translate {
+                    self.ui.pair = Some(crate::plugins::LanguagePair::default_for_capture());
+                    self.reflow();
+                } else {
+                    return Ok(Next::Read(kind));
+                }
             }
             return Ok(Next::Stay);
         }
@@ -161,6 +234,7 @@ impl Scene<'_> {
             }
         }
         match cmd {
+            Cmd::ProcessText(_) => unreachable!(),
             Cmd::Extras => {
                 self.ui.menu = Some(Cmd::Extras);
             }
@@ -178,6 +252,10 @@ impl Scene<'_> {
             Cmd::ToggleReplay => {
                 self.ui.attach_replay = !self.ui.attach_replay;
             }
+            Cmd::Recognize(crate::plugins::Kind::Translate) => {
+                self.ui.pair = Some(crate::plugins::LanguagePair::default_for_capture());
+            }
+            Cmd::Language(_) | Cmd::SetLanguage(..) | Cmd::SwapLanguages | Cmd::TranslateNow => {}
             Cmd::Recognize(kind) => {
                 self.reflow();
                 return Ok(Next::Read(kind));
@@ -330,6 +408,18 @@ impl Scene<'_> {
         self.pending = None;
         if key == VK_ESCAPE {
             return Ok(self.escape());
+        }
+        if self.ui.pair.is_some() {
+            if self.ui.menu.is_some() && matches!(key, VK_UP | VK_DOWN | VK_RETURN) {
+                return self.menu_key(key);
+            }
+            if self.processing.is_none() {
+                return if key == VK_RETURN {
+                    self.command(Cmd::TranslateNow)
+                } else {
+                    Ok(Next::Stay)
+                };
+            }
         }
         if self.processing.is_some() {
             return self.process_key(key, unsafe { GetKeyState(VK_CONTROL as i32) < 0 });

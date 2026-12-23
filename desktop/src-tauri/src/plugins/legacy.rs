@@ -38,6 +38,7 @@ fn info(enabled: bool, hash: String) -> Info {
         version: "0.1.0".into(),
         capability: "handwriting".into(),
         protocol: "strokes/1".into(),
+        inputs: Vec::new(),
         name: [
             ("zh".into(), "手写识别（旧版）".into()),
             ("en".into(), "Handwriting (legacy)".into()),

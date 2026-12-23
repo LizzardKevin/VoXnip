@@ -8,6 +8,16 @@ const shared =
 shared.push('圈注 · 文字', '圈注 · 语音', '序号 · 文字', '序号 · 语音', '折线箭头')
 const lang = ['en', 'fr', 'ja', 'es', 'ko']
 const labels = {
+  '无法读取选区，请检查视觉模型或指定原文语言':['Check the vision model or choose a source language.', 'Vérifiez le modèle visuel ou la langue source.', '画像モデルを確認するか、原文の言語を選んでください。','Revisa el modelo visual o el idioma de origen.', '시각 모델을 확인하거나 원문 언어를 선택하세요.'],
+  '请重新选择较短的文字':['Select a shorter passage.', 'Sélectionnez un texte plus court.', '短い範囲を選んでください。', 'Selecciona un texto más corto.', '더 짧은 텍스트를 선택하세요.'],
+  翻译所选文字: ['Translate selected text','Traduire la sélection','選択した文字を翻訳','Traducir selección','선택한 텍스트 번역'],
+  自动识别: ['Auto','Auto','自動検出','Auto','자동 감지'],
+  原文语言: ['Source language','Langue source','原文の言語','Idioma de origen','원문 언어'],
+  目标语言: ['Target language','Langue cible','翻訳先','Idioma de destino','번역 언어'],
+  交换语言: ['Swap languages','Inverser','言語を入れ替え','Intercambiar','언어 바꾸기'],
+  '原文与目标语言相同，请切换翻译方向': ['Same language. Change the translation direction.', 'Même langue. Inversez la traduction.', '原文と同じ言語です。翻訳先を変更してください。','Mismo idioma. Cambia el idioma de destino.', '원문과 같은 언어입니다. 번역 언어를 바꾸세요.'],
+  '未得到可核对的译文，请检查原文或更换语言':['No usable translation. Check the text or language.','Vérifiez le texte ou la langue.','原文または言語を確認してください。','Comprueba el texto o el idioma.', '원문 또는 언어를 확인하세요.'],
+  '翻译失败，请在 Agent 设置中测试模型':['Translation failed. Test the model in Agent settings.', 'Échec de traduction. Testez le modèle dans Agent.', '翻訳失敗。エージェント設定でモデルをテストしてください。','Error de traducción. Prueba el modelo en Agente.', '번역 실패. 에이전트 설정에서 모델을 테스트하세요.'],
   '选区翻译': ["Translate selection", "Traduire la sélection", "選択範囲を翻訳", "Traducir selección", "선택 영역 번역"],
   '智能脱敏': ["Sensitive data", "Masquage intelligent", "個人情報を隠す", "Ocultar datos", "민감 정보 가리기"],
   '选区处理': ["Process selection", "Traiter la sélection", "選択範囲を処理", "Procesar selección", "선택 영역 처리"],
@@ -18,7 +28,6 @@ const labels = {
   '保存图片': ["Save image", "Enregistrer", "画像を保存", "Guardar imagen", "이미지 저장"],
   '保存文本': ["Save text", "Enregistrer", "テキストを保存", "Guardar texto", "텍스트 저장"],
   '请先安装并启用 Agent，在 Agent 设置中下载模型': ["Enable Agent in Plugins, then download the model in Agent settings.", "Activez l’agent dans Modules puis téléchargez le modèle dans ses réglages.", "プラグインで Agent を有効にして設定からモデルをダウンロードしてください", "Activa el agente en Complementos y descarga el modelo en sus ajustes.", "플러그인에서 Agent를 활성화하고 Agent 설정에서 모델을 받으세요."],
-  '未生成译文，请检查目标语言和本机模型': ["Check your target language and local model.", "Vérifiez la langue cible et le modèle local.", "翻訳先の言語とローカルモデルを確認してください", "Revisa el idioma de destino y el modelo local.", "대상 언어와 로컬 모델을 확인하세요."],
   '正在翻译 · Esc 取消': ["Translating · Esc cancels", "Traduction · Échap pour annuler", "翻訳中 · Esc で中止", "Traduciendo · Esc para cancelar", "번역 중 · Esc로 취소"],
   '未发现敏感信息，请自行检查': ["No matches found. Check for missed details.", "Aucun résultat. Vérifiez les oublis.", "候補なし。見落としがないか確認してください", "No se detectaron datos. Revisa la imagen.", "감지된 항목이 없습니다. 누락을 확인하세요."],
   '请选择要遮挡的区域': ["Select an area to hide", "Choisissez une zone à masquer", "隠す範囲を選択してください", "Selecciona una zona para ocultar", "가릴 영역을 선택하세요."],
@@ -35,7 +44,6 @@ const labels = {
   本次附回放: ['Include replay','Joindre la relecture','リプレイを添付','Adjuntar vídeo','재생 첨부'],
   截图插件: ['Capture plugins','Modules de capture','撮影プラグイン','Complementos','캡처 플러그인'],
   分析选区: ['Describe selection','Décrire la sélection','選択範囲を分析','Describir selección','선택 영역 분석'],
-  '仅将当前已遮挡的选区交给本机模型分析，继续吗？': ['Analyze only the current selection with redactions applied, using the local model?', 'Analyser la sélection masquée avec le modèle local ?', 'マスクを適用した選択範囲のみをローカルで分析しますか？', '¿Analizar solo la selección con las zonas ocultas usando el modelo local?', '가림 처리가 적용된 선택 영역만 로컬 모델로 분석할까요?'],
   '图片过大，请缩小选区': ['Image too large. Choose a smaller area.','Image trop grande. Réduisez la sélection.','画像が大きすぎます。選択範囲を狭めてください。','Imagen demasiado grande. Reduce la selección.','이미지가 너무 큽니다. 영역을 줄이세요.'],
   '分析失败，请在 Agent 设置中检查模型': ['Check the model in Agent settings','Vérifiez le modèle dans les réglages de l’agent','エージェント設定でモデルを確認してください','Comprueba el modelo en ajustes del agente','에이전트 설정에서 모델을 확인하세요'],
   '正在分析选区 · Esc 取消':['Analyzing · Esc cancels','Analyse · Échap pour annuler','分析中 · Esc で中止','Analizando · Esc para cancelar','분석 중 · Esc로 취소'],

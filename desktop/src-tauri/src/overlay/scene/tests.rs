@@ -761,3 +761,91 @@ fn plugin_translation_copies_only_the_translation_and_overlay_undo_restores_the_
         assert!(!s.ui.copy_text);
     });
 }
+
+#[test]
+fn selected_grapheme_and_translation_direction_stay_in_the_capture() {
+    use crate::plugins::{Kind, LanguagePair};
+    with_scene(|s| {
+        s.ui.text_actions = vec![Kind::Translate];
+        s.show_reading(reading());
+        let pt = Point(205, 190);
+        s.press(pt, false, 0).unwrap();
+        s.release(pt).unwrap();
+        let selected = s.selected_payload().unwrap();
+        assert_eq!(selected.text, "英");
+        assert_eq!(selected.area, [60, 20, 20, 24]);
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
+        let click = |s: &mut Scene, cmd| {
+            let p = s
+                .panels
+                .iter()
+                .rev()
+                .flat_map(|row| &row.items)
+                .find(|item| item.cmd == cmd)
+                .unwrap()
+                .rect
+                .center();
+            s.press(p, false, 0).unwrap();
+            s.release(p).unwrap()
+        };
+        assert_eq!(click(s, Cmd::ProcessText(Kind::Translate)), Next::Stay);
+        let initial = s.translation_pair().unwrap();
+        click(s, Cmd::Language(true));
+        click(s, Cmd::SetLanguage(true, "zh"));
+        click(s, Cmd::Language(false));
+        click(s, Cmd::SetLanguage(false, "en"));
+        assert_eq!(
+            s.translation_pair(),
+            Some(LanguagePair {
+                source: "zh",
+                target: "en"
+            })
+        );
+        assert_eq!(click(s, Cmd::TranslateNow), Next::Read(Kind::Translate));
+        assert_eq!(s.selected_payload().unwrap().text, "英");
+        s.show_processed(crate::plugins::image::Outcome::Translation {
+            source: "英".into(),
+            text: "English".into(),
+            area: selected.area,
+        });
+        assert_eq!(s.text_for_copy(), "English");
+        click(s, Cmd::SwapLanguages);
+        assert_eq!(
+            s.translation_pair(),
+            Some(LanguagePair {
+                source: "en",
+                target: "zh"
+            })
+        );
+        assert!(s.processing.is_none());
+        click(s, Cmd::Language(true));
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.translation_pair().is_some());
+        assert_eq!(s.escape(), Next::Stay);
+        assert_eq!(s.text_for_copy(), "英");
+        assert_eq!(s.translation_pair(), None);
+        assert_eq!(crate::plugins::LanguagePair::default_for_capture(), initial);
+    });
+}
+
+#[test]
+fn translate_menu_can_change_target_without_overwriting_defaults() {
+    with_scene(|s| {
+        assert_eq!(
+            s.command(Cmd::Recognize(crate::plugins::Kind::Translate))
+                .unwrap(),
+            Next::Stay
+        );
+        s.command(Cmd::SetLanguage(true, "auto")).unwrap();
+        s.command(Cmd::SetLanguage(false, "zh")).unwrap();
+        assert_eq!(s.translation_pair().unwrap().source, "auto");
+        assert_eq!(
+            s.command(Cmd::TranslateNow).unwrap(),
+            Next::Read(crate::plugins::Kind::Translate)
+        );
+        s.command(Cmd::SwapLanguages).unwrap();
+        assert_eq!(s.translation_pair().unwrap().target, "en");
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.board.crop().is_some());
+    })
+}

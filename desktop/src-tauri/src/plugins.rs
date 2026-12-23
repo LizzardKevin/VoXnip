@@ -282,6 +282,67 @@ pub fn agent() -> Option<crate::compact::Settings> {
         .ok()
         .flatten()
 }
+pub(crate) const LANGUAGES: [&str; 7] = ["auto", "zh", "en", "ja", "ko", "fr", "es"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LanguagePair {
+    pub source: &'static str,
+    pub target: &'static str,
+}
+
+impl LanguagePair {
+    pub fn default_for_capture() -> Self {
+        access(|s| {
+            let row = s.active(Kind::Translate).ok_or("unavailable")?;
+            let setting = |key: &str| {
+                row.settings_values
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .and_then(|v| LANGUAGES.iter().copied().find(|code| *code == v))
+            };
+            Ok(Self {
+                source: setting("language").unwrap_or("auto"),
+                target: setting("target").filter(|t| *t != "auto").unwrap_or("zh"),
+            })
+        })
+        .unwrap_or(Self {
+            source: "auto",
+            target: "zh",
+        })
+    }
+
+    pub fn swap(&mut self) {
+        if self.source == "auto" {
+            self.source = self.target;
+            self.target = if self.source == "zh" { "en" } else { "zh" };
+        } else {
+            std::mem::swap(&mut self.source, &mut self.target);
+        }
+    }
+
+    pub fn set(&mut self, source: bool, code: &'static str) {
+        if source {
+            if self.target == code && self.source != code {
+                self.swap();
+            }
+            self.source = code;
+        } else if code != "auto" {
+            if self.source == code && self.target != code {
+                self.swap();
+            }
+            self.target = code;
+        }
+    }
+}
+
+pub fn accepts_text(kind: Kind) -> bool {
+    access(|s| {
+        Ok(s.active(kind)
+            .is_some_and(|p| p.inputs == ["selection-text/1"]))
+    })
+    .unwrap_or(false)
+}
+
 pub fn selection_name(lang: &str) -> Option<String> {
     access(|store| {
         Ok(store.active(Kind::Selection).map(|row| {
@@ -386,6 +447,7 @@ enum Verified {
     Legacy { cmd: Command, _file: File },
 }
 pub struct Launch {
+    pub(super) accepts_text: bool,
     pub format: u32,
     kind: Kind,
     pub(super) id: String,
@@ -446,6 +508,7 @@ pub fn launch(kind: Kind) -> Result<Launch, String> {
             Verified::Package(cmd)
         };
         Ok(Launch {
+            accepts_text: row.inputs == ["selection-text/1"],
             format: row.format,
             kind,
             id: row.id.clone(),

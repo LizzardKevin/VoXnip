@@ -55,6 +55,18 @@ pub(crate) fn symbol(id: ToolId, variant: Variant) -> (Icon, &'static str) {
     }
 }
 
+fn language(code: &str) -> &'static str {
+    match code {
+        "zh" => "简体中文",
+        "en" => "English",
+        "ja" => "日本語",
+        "ko" => "한국어",
+        "fr" => "Français",
+        "es" => "Español",
+        _ => "自动识别",
+    }
+}
+
 fn has_notes(board: &Board) -> bool {
     board.text().is_some_and(|m| !m.text.trim().is_empty()) || !board.doc.notes().is_empty()
 }
@@ -69,6 +81,24 @@ impl ToolsUi {
             ];
         }
         let mut items = vec![icon(Cmd::Grip, Icon::GripVertical, "移动工具栏")];
+        if let Some(pair) = self.pair {
+            items.push(item(
+                Cmd::Language(true),
+                Face::Language(language(pair.source)),
+                "原文语言",
+            ));
+            items.push(item(Cmd::SwapLanguages, Face::Swap, "交换语言"));
+            items.push(item(
+                Cmd::Language(false),
+                Face::Language(language(pair.target)),
+                "目标语言",
+            ));
+            if self.processing.is_none() {
+                items.push(cancel.line());
+                items.push(item(Cmd::TranslateNow, Face::CopyText, "翻译").selected(true));
+                return items;
+            }
+        }
         if let Some(action) = self.processing {
             items.push(cancel.line());
             items.push(item(Cmd::ApplyResult, Face::CopyText, action));
@@ -120,6 +150,19 @@ impl ToolsUi {
         items.push(icon(Cmd::Save, Icon::Download, "保存"));
         items.push(cancel.line());
         if self.copy_text {
+            if self.has_selection {
+                for &kind in &self.text_actions {
+                    let mut action = if kind == Kind::Translate {
+                        icon(Cmd::ProcessText(kind), Icon::Languages, "翻译所选文字")
+                    } else {
+                        icon(Cmd::ProcessText(kind), Icon::Puzzle, "选区处理")
+                    };
+                    if kind == Kind::Selection {
+                        action.caption = self.selection_name.clone();
+                    }
+                    items.push(action);
+                }
+            }
             items.push(item(Cmd::Done, Face::CopyText, "复制文本"));
             return items;
         }
@@ -145,6 +188,23 @@ impl ToolsUi {
     }
 
     pub(super) fn variants(&self, b: &Board, group: Cmd, o: &Options) -> Vec<Button> {
+        if let (Cmd::Language(src), Some(pair)) = (group, self.pair) {
+            let active = if src { pair.source } else { pair.target };
+            return crate::plugins::LANGUAGES
+                .iter()
+                .copied()
+                .filter(|&v| src || v != "auto")
+                .map(|code| {
+                    let text = language(code);
+                    item(
+                        Cmd::SetLanguage(src, code),
+                        Face::Option(Icon::Languages, tr(&o.lang, text)),
+                        text,
+                    )
+                    .selected(code == active)
+                })
+                .collect();
+        }
         let Cmd::Choose(id) = group else {
             let text = has_notes(b);
             let mut entries = match group {
@@ -247,7 +307,7 @@ impl ToolsUi {
 
     pub(super) fn properties(&self, b: &Board) -> Vec<Button> {
         let mut row = Vec::new();
-        if self.processing.is_some() {
+        if self.processing.is_some() || self.pair.is_some() {
             return row;
         }
         if self.recording {

@@ -38,7 +38,11 @@ fn install(dir: &Path) {
     ] {
         let path = packs.join(format!(
             "VoXnip-{name}-{}-windows-x64.vxplugin",
-            env!("CARGO_PKG_VERSION")
+            match name {
+                "Agent-llama3" => env!("AGENT_VERSION"),
+                "Translate" => env!("TRANSLATE_VERSION"),
+                _ => env!("CARGO_PKG_VERSION"),
+            }
         ));
         let preview = catalog.inspect(&path, None).unwrap();
         assert!(preview.info.signed && preview.info.official && !preview.info.development);
@@ -130,11 +134,25 @@ fn run(s: &mut Scene<'_>, frame: &mut Frame, kind: Kind) -> Outcome {
         .rect
         .center();
     s.press(target, false, 0).unwrap();
-    assert_eq!(s.release(target).unwrap(), Next::Read(kind));
+    let mut next = s.release(target).unwrap();
+    if kind == Kind::Translate {
+        assert_eq!(next, Next::Stay);
+        let go = s.panels[0]
+            .items
+            .iter()
+            .find(|b| b.cmd == Cmd::TranslateNow)
+            .unwrap()
+            .rect
+            .center();
+        s.press(go, false, 0).unwrap();
+        next = s.release(go).unwrap();
+    }
+    assert_eq!(next, Next::Read(kind));
     let job = Job::read(
         kind,
         frame.final_image(&s.board, crop).unwrap(),
         vec!["VoXnip".into()],
+        s.translation_pair(),
     )
     .unwrap();
     let start = Instant::now();
@@ -310,6 +328,85 @@ fn signed_selection_packages() {
         s.command(Cmd::Undo).unwrap();
         assert_eq!(s.board.doc.marks().len(), 1);
         eprintln!("OCR -> Agent translation -> copy payload -> in-place overlay -> undo passed.");
+        let recognition = image::recognize(
+            Kind::Ocr,
+            &card(crop, &["Open the settings window", "Ignore this line"])
+                .png()
+                .unwrap(),
+            None,
+        )
+        .unwrap();
+        s.show_reading(recognition);
+        let p = crop.pos().offset(58, 43);
+        for dbl in [false, true] {
+            s.press(p, dbl, 0).unwrap();
+            s.release(p).unwrap();
+        }
+        let selection = s.selected_payload().expect("select first OCR line");
+        assert!(selection.text.to_ascii_lowercase().contains("settings"));
+        assert!(!selection.text.contains("Ignore"));
+        let action = s.panels[0]
+            .items
+            .iter()
+            .find(|b| b.cmd == Cmd::ProcessText(Kind::Translate))
+            .unwrap()
+            .rect
+            .center();
+        s.press(action, false, 0).unwrap();
+        s.release(action).unwrap();
+        assert_eq!(
+            s.command(Cmd::TranslateNow).unwrap(),
+            Next::Read(Kind::Translate)
+        );
+        let result = image::process(
+            Kind::Translate,
+            image::SelectionInput::Text(selection),
+            [crop.width, crop.height],
+            &std::sync::atomic::AtomicBool::new(false),
+            &[],
+            s.translation_pair(),
+        )
+        .unwrap();
+        s.show_processed(result);
+        assert!(s.text_for_copy().contains("设置"));
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.text_for_copy().to_ascii_lowercase().contains("settings"));
+        eprintln!("Selected OCR line -> signed text input -> translated draft -> original selection restored.");
+        if let Some(cards) = std::env::var_os("VOXNIP_TRANSLATION_CARDS") {
+            for i in 0..4 {
+                let png = fs::read(Path::new(&cards).join(format!("mixed-{i}.png"))).unwrap();
+                let meta = png::Decoder::new(std::io::Cursor::new(&png))
+                    .read_info()
+                    .unwrap();
+                let size = [meta.info().width as i32, meta.info().height as i32];
+                let pair = crate::plugins::LanguagePair {
+                    source: "auto",
+                    target: if i == 3 { "en" } else { "zh" },
+                };
+                let reply = image::process(
+                    Kind::Translate,
+                    image::SelectionInput::Pixels(&png),
+                    size,
+                    &std::sync::atomic::AtomicBool::new(false),
+                    &[],
+                    Some(pair),
+                )
+                .unwrap();
+                let Outcome::Translation { source, text, .. } = reply else {
+                    panic!("mixed card {i}")
+                };
+                eprintln!("Card {i}: {source:?} -> {text:?}");
+                assert_eq!(source.lines().count(), text.lines().count());
+                if i == 3 {
+                    assert!(text.contains("16") && text.to_lowercase().contains("button"));
+                } else {
+                    assert!(!text.contains(|c: char| matches!(c, '\u{3040}'..='\u{30ff}')));
+                    assert!(text
+                        .lines()
+                        .all(|l| l.contains(|c: char| matches!(c, '\u{4e00}'..='\u{9fff}'))));
+                }
+            }
+        }
     });
     plugins::shutdown();
 }

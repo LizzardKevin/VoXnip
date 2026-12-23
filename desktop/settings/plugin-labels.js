@@ -1,4 +1,5 @@
 export const pluginLabels = {
+  仅选中的文字和位置: ['Selected text and its location only', 'Texte sélectionné et sa position uniquement', '選択した文字とその位置のみ', 'Solo el texto seleccionado y su posición', '선택한 글자와 위치만'],
   '选区翻译': ["Translate selection", "Traduire la sélection", "選択範囲を翻訳", "Traducir selección", "선택 영역 번역"],
   '智能脱敏': ["Sensitive data", "Masquage intelligent", "個人情報を隠す", "Ocultar datos", "민감 정보 가리기"],
   '选区处理': ["Process selection", "Traiter la sélection", "選択範囲を処理", "Procesar selección", "선택 영역 처리"],
@@ -32,7 +33,7 @@ export const pluginLabels = {
   '磁盘空间不足': ['Not enough disk space','Espace disque insuffisant','ディスク容量が不足しています','Falta espacio en disco','저장 공간 부족'],
   '仅在本机处理': ['Local processing','Traitement local','ローカル処理','Procesamiento local','로컬 처리'],
   '分析选区': ['Describe selection','Décrire la sélection','選択範囲を分析','Describir selección','선택 영역 분석'],
-  '仅在确认分析选区后读取已遮挡的图片': ['Only an explicitly confirmed, redacted selection is analyzed.','Seule la sélection masquée et confirmée est analysée.','確認後、マスク済み範囲のみ分析します。','Solo analiza el área protegida tras confirmar.','확인한 선택 영역만 가림 적용 후 분석합니다.'],
+  '点击分析选区时，仅读取已遮挡的选区图片': ['Analyze selection reads only the redacted selection.','L’analyse porte uniquement sur la sélection masquée.','分析を選ぶと、マスク済みの選択範囲だけを読み取ります。','Al analizar, solo se lee la selección con las zonas ocultas.','선택 영역 분석 시 가림 처리된 선택 영역만 읽습니다.'],
   'Agent 设置': ["Agent settings","Réglages de l’agent","エージェント設定","Ajustes del agente","에이전트 설정"],
   '打开 Agent 设置': ["Agent settings","Réglages de l’agent","エージェント設定を開く","Ajustes del agente","에이전트 설정 열기"],
   '暂未发布，请导入离线插件包': ["Not published yet. Import the offline plugin.","Pas encore publié. Importez le fichier local.","未公開です。オフラインのファイルを読み込んでください。","Aún sin publicar. Importa el complemento local.","아직 출시되지 않았습니다. 오프라인 플러그인을 가져오세요."],

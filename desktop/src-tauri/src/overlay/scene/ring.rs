@@ -62,6 +62,7 @@ impl Scene<'_> {
             || self.captured()
             || self.board.crop().is_none()
             || self.ui.pick.is_some()
+            || self.ui.pair.is_some()
             || self.processing.is_some()
             || self.playback.is_some()
             || self.review.is_some()

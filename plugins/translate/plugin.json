@@ -9,7 +9,7 @@
     "es": "Traducir selección",
     "ko": "선택 영역 번역"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"
@@ -22,9 +22,11 @@
   "entry": "bin/windows-x86_64/voxnip-translate.exe",
   "capability": "translate",
   "protocol": "selection-action/1",
+  "inputs": ["selection-text/1"],
   "access": [
     "selection.image",
-    "agent.translate"
+    "agent.translate",
+    "selection.text"
   ],
   "license": "../LICENSE.txt",
   "settings": [

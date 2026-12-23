@@ -1,6 +1,8 @@
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
 > 本分支为 [0.1.1 本地测试版](docs/testing-0.1.1.md)。下方是已发布的 0.1.0 使用说明及下载入口。
+>
+> 本地版首次点击「下载模型」或「使用模型」时才弹出确认。点「分析选区」直接分析。新版选区翻译支持临时切换语言、自动翻译英日混排，也可从 OCR 中只翻译所选文字。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">

@@ -1,4 +1,5 @@
 //! Comparison keys for common dictated edits. Never rewrite the displayed text.
+use super::quantities::small_count;
 use std::borrow::Cow;
 
 const NUMERALS: &str = "零一二三四五六七八九十两百千万亿";
@@ -79,25 +80,6 @@ fn written_counts(mut text: &str) -> String {
     }
     key.push_str(text);
     key
-}
-
-fn small_count(s: &str) -> Option<usize> {
-    fn digit(s: &str) -> Option<usize> {
-        ["一", "二", "三", "四", "五", "六", "七", "八", "九"]
-            .iter()
-            .position(|d| *d == s)
-            .map(|i| i + 1)
-    }
-    let Some((tens, ones)) = s.split_once('十') else {
-        return match s {
-            "零" => Some(0),
-            "两" => Some(2),
-            _ => digit(s),
-        };
-    };
-    let tens = if tens.is_empty() { 1 } else { digit(tens)? };
-    let ones = if ones.is_empty() { 0 } else { digit(ones)? };
-    Some(tens * 10 + ones)
 }
 
 /// Preserve the action *and* its object after a negative, rather than merely

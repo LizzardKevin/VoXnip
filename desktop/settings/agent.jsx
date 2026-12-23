@@ -4,6 +4,7 @@ import { Row, Section } from './controls'
 import { Dictionary } from './dictionary'
 import { PluginOptions, SettingsSheet } from './plugin-settings'
 import runtime from '../../plugins/qwen/runtime-terms.json'
+import { modelLabels } from './model-labels'
 
 export const Plugins = createContext(null)
 export const isAgent = (p) => p.id === 'org.voxnip.qwen' && p.capability === 'compact'
@@ -58,20 +59,31 @@ export function AgentInstaller() {
 }
 
 function RuntimeTerms({ model, localize }) {
+  const { t } = useHub()
   const [open, show] = useState(false)
-  const title = localize(runtime.title)
+  const local = model.status === 'runtimeLocal'
+  const action = local ? localize(modelLabels.use) : t('下载模型')
   return (
-    <Row label={title} mark="ShieldCheck" hint={localize(model.status === 'termsStorage' ? runtime.error : runtime.intro)}>
-      <button className="quiet" data-runtime-review onClick={() => show(true)}>{localize(runtime.action)}</button>
+    <Row label="Qwen3.5-4B" mark="Sparkles" keywords={['llama.cpp', action, t('分析选区'), localize(runtime.title)]}
+      hint={<span data-model-state={model.status}>{model.termsError ? localize(runtime.error)
+        : local ? localize(modelLabels.found) : t(states.missing)}</span>}>
+      <button className="quiet" data-model-use={local || undefined} data-model-download={!local || undefined}
+        aria-haspopup="dialog" onClick={() => show(true)}>
+        <I name={local ? 'Play' : 'Download'} size={15} />{action}
+      </button>
       {open && (
-        <SettingsSheet title={title} close={() => show(false)}>
-          <div className="runtime-copy">
+        <SettingsSheet title={localize(modelLabels.title)} close={() => show(false)}>
+          <p className="runtime-intro">{localize(runtime.intro)}</p>
+          <div className="runtime-copy" role="region" aria-label={localize(runtime.title)} tabIndex={0}>
+            <h3>{localize(runtime.title)}</h3>
             {localize(runtime.body).split('\n\n').map((p) => <p key={p}>{p}</p>)}
             <small>{runtime.files}{'\n'}{runtime.source}</small>
           </div>
           <div className="runtime-actions">
             <button className="quiet" data-runtime-defer onClick={() => show(false)}>{localize(runtime.skip)}</button>
-            <button className="primary" data-runtime-accept onClick={() => model.run('acceptRuntime')}>{localize(runtime.accept)}</button>
+            <button className="primary" data-runtime-accept onClick={() => model.run('acceptRuntime')}>
+              {localize(local ? modelLabels.agreeUse : modelLabels.agreeDownload)}
+            </button>
           </div>
         </SettingsSheet>
       )}
@@ -81,7 +93,7 @@ function RuntimeTerms({ model, localize }) {
 
 const states = {
   runtimeTerms: true,
-  termsStorage: true,
+  runtimeLocal: true,
   missing: '文字 2.74 GB · 视觉 672 MB',
   storage: '无法写入模型目录',
   network: '下载失败，请检查网络后重试',
@@ -97,16 +109,19 @@ const states = {
 export function useAgentModel(agent) {
   const { invoke } = useHub()
   const [status, set] = useState('idle')
+  const [termsError, setTermsError] = useState(false)
   const [progress, report] = useState(null)
   const request = useRef(0)
   const id = agent?.id
   useLayoutEffect(() => {
     request.current++
     report(null)
+    setTermsError(false)
     set('idle')
   }, [id, agent?.enabled, agent?.active, agent?.version])
   async function run(op) {
     const serial = ++request.current
+    setTermsError(false)
     const events = new window.__TAURI__.core.Channel()
     events.onmessage = (value) => {
       if (serial === request.current) report(value)
@@ -116,10 +131,21 @@ export function useAgentModel(agent) {
       await invoke('model_action', { id, op, events })
       if (serial === request.current) set(op === 'cancel' ? 'idle' : 'ready')
     } catch (e) {
-      if (serial === request.current) set(Object.hasOwn(states, e) ? e : 'failed')
+      if (serial !== request.current) return
+      if (op === 'acceptRuntime') {
+        if (e === 'termsStorage') {
+          setTermsError(true)
+          set(status)
+          return
+        }
+        // Only the explicit download action can proceed to the network. A
+        // local file that disappears during review needs a fresh user click.
+        if (e === 'missing' && status === 'runtimeTerms') return run('download')
+      }
+      set(Object.hasOwn(states, e) ? e : 'failed')
     }
   }
-  return { status, progress, run }
+  return { status, progress, run, termsError }
 }
 
 const diagnostics = {
@@ -178,7 +204,7 @@ export function AgentSettings({ agent }) {
               {t(agent.enabled ? '设为默认' : '启用')}
             </button>
           </Row>
-        ) : status === 'runtimeTerms' || status === 'termsStorage' ? (
+        ) : status === 'runtimeTerms' || status === 'runtimeLocal' ? (
           <RuntimeTerms model={model} localize={localize} />
         ) : (
           <Row label="Qwen3.5-4B" mark="Sparkles" keywords={['llama.cpp', t('下载模型'), t('分析选区')]}
@@ -228,7 +254,7 @@ export function AgentSettings({ agent }) {
       </Section>
       <Section title={t('资源与隐私')}>
         {fields(['keepWarm'])}
-        <Row label={t('仅在本机处理')} mark="ShieldCheck" hint={t('仅在确认分析选区后读取已遮挡的图片')} />
+        <Row label={t('仅在本机处理')} mark="ShieldCheck" hint={t('点击分析选区时，仅读取已遮挡的选区图片')} />
       </Section>
     </div>
   )

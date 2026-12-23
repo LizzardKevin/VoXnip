@@ -1,6 +1,7 @@
 """Build both 0.1.1 portable ZIPs from a reviewed portable build and signed Agent."""
 import argparse
 import hashlib
+import json
 import subprocess
 import tempfile
 import zipfile
@@ -15,7 +16,8 @@ APP = "VoXnip/VoXnip.exe"
 GUIDE = "VoXnip/使用说明.txt"
 BASE = {APP, GUIDE, "VoXnip/LICENSE.txt", "VoXnip/UI-LICENSES.txt", "VoXnip/THIRD-PARTY-NOTICES.txt"}
 PLUGINS = "VoXnip/Data/plugins/"
-AGENT = PLUGINS + f"org.voxnip.qwen/agent3-{VERSION}/"
+AGENT_VERSION = json.loads((ROOT / "plugins/qwen/plugin.json").read_text("utf8"))["version"]
+AGENT = PLUGINS + f"org.voxnip.qwen/agent3-{AGENT_VERSION}/"
 
 
 def host(directory, *package):

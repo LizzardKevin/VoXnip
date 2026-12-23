@@ -8,6 +8,7 @@ description = "VoXnip desktop screen capture for Windows"
 default-run = "voxnip"
 
 [build-dependencies]
+serde_json = "1"
 windows = { version = "0.62", features = ["Win32_Graphics_Direct3D_Fxc"] }
 flate2 = "1"
 tauri-build = { version = "2", features = [] }

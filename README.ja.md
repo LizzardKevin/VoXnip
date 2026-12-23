@@ -1,6 +1,8 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語**
 
 > このブランチは [0.1.1 のローカルテスト版](docs/testing-0.1.1.md) です。以下は公開済みの 0.1.0 の説明とダウンロードです。
+>
+> テスト版では「モデルをダウンロード」または「モデルを使う」を初めて押すと利用条件が表示されます。選択範囲の分析はすぐに開始します。翻訳は撮影ごとに言語を変更でき、英語と日本語が混在する画像や、文字認識で選んだ部分にも対応します。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">

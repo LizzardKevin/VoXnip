@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 mod dictation;
 pub(crate) mod harness;
+mod quantities;
 
 #[cfg(test)]
 mod tests;

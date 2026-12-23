@@ -215,6 +215,13 @@ impl<'a> Scene<'a> {
             compact_fade: None,
             ink: ink::Ink::default(),
             ui: ToolsUi {
+                text_actions: [
+                    crate::plugins::Kind::Translate,
+                    crate::plugins::Kind::Selection,
+                ]
+                .into_iter()
+                .filter(|&k| crate::plugins::accepts_text(k))
+                .collect(),
                 selection_name: crate::plugins::selection_name(&options.lang),
                 plugins: [
                     crate::plugins::Kind::Ocr,
@@ -303,6 +310,9 @@ impl<'a> Scene<'a> {
             .copied()
             .filter(|_| self.snapping() && self.board.crop().is_none())
     }
+    pub fn translation_pair(&self) -> Option<crate::plugins::LanguagePair> {
+        self.ui.pair
+    }
     pub fn sample_point(&self) -> Point {
         self.pointer
     }
@@ -326,7 +336,8 @@ impl<'a> Scene<'a> {
         self.ui.reviewing = self.review.is_some();
         self.ui.processing = self.processing.as_ref().map(processing::Preview::action);
         self.ui.recognized &= self.ui.reviewing;
-        self.ui.copy_text = self.ui.recognized || self.selected_text().is_some();
+        self.ui.has_selection = self.selected_text().is_some();
+        self.ui.copy_text = self.ui.recognized || self.ui.has_selection;
         self.ui.text_size = self.input.as_ref().map(|i| i.layout.font);
         self.ui.agent = self.assist.agent.clone();
         self.ui.recording = self.assist.recording();

@@ -76,7 +76,32 @@ impl Job {
         })
     }
 
-    pub fn read(kind: Kind, image: Rendered, dictionary: Vec<String>) -> Result<Self, String> {
+    pub fn selected(
+        kind: Kind,
+        input: plugins::image::SelectedText,
+        size: [i32; 2],
+        dictionary: Vec<String>,
+        pair: Option<plugins::LanguagePair>,
+    ) -> Result<Self, String> {
+        Self::start(move |cancel| {
+            plugins::image::process(
+                kind,
+                plugins::image::SelectionInput::Text(input),
+                size,
+                cancel,
+                &dictionary,
+                pair,
+            )
+            .map(ResultView::Processed)
+        })
+    }
+
+    pub fn read(
+        kind: Kind,
+        image: Rendered,
+        dictionary: Vec<String>,
+        pair: Option<crate::plugins::LanguagePair>,
+    ) -> Result<Self, String> {
         Self::start(move |cancel| {
             let png = image.png()?;
             if cancel.load(Ordering::Acquire) {
@@ -85,10 +110,11 @@ impl Job {
             if matches!(kind, Kind::Translate | Kind::Redact | Kind::Selection) {
                 return plugins::image::process(
                     kind,
-                    &png,
+                    plugins::image::SelectionInput::Pixels(&png),
                     [image.width, image.height],
                     cancel,
                     &dictionary,
+                    pair,
                 )
                 .map(ResultView::Processed);
             }

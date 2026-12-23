@@ -2,6 +2,8 @@
 //! supplied text, never a process handle, desktop image or destination.
 mod engine;
 mod model;
+#[path = "../../../plugins/qwen/src/compact/quantities.rs"]
+mod quantities;
 mod runtime_terms;
 use crate::plugins;
 use serde::{Deserialize, Serialize};
@@ -121,7 +123,12 @@ pub async fn model_action(
             model::cancel();
             Ok(())
         }
-        _ if !permitted() => return Err("runtimeTerms".into()),
+        _ if !permitted() => {
+            if matches!(op, ModelAction::Status) && model::local_files() {
+                return Err("runtimeLocal".into());
+            }
+            return Err("runtimeTerms".into());
+        }
         ModelAction::Status => model::status(&events).await,
         ModelAction::Test => return test_compact().await,
         ModelAction::Download => model::download(&events).await,
@@ -159,13 +166,21 @@ pub async fn ready() -> bool {
 }
 
 pub fn describe(png: Vec<u8>, language: &str, cancel: &AtomicBool) -> Result<String, String> {
+    selection("describeSelection", &png, language, cancel)
+}
+
+pub fn read_selection(png: &[u8], language: &str, cancel: &AtomicBool) -> Result<String, String> {
+    selection("readSelection", png, language, cancel)
+}
+
+fn selection(op: &str, png: &[u8], language: &str, cancel: &AtomicBool) -> Result<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
     if png.len() > 12 * 1024 * 1024 {
         return Err("imageSize".into());
     }
     let id = format!("v{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let reply = engine::run(
-        json!({"op":"describeSelection","requestId":id,"target":"selection",
+        json!({"op":op,"requestId":id,"target":"selection",
         "input":{"image":STANDARD.encode(png),"language":language}}),
         true,
         cancel,
@@ -281,7 +296,23 @@ impl Request {
             return Ok(lines.join("\n"));
         }
         let input = self.input["text"].as_str().ok_or("invalid")?;
-        let text = checked(input, &reply["text"])?;
+        let text = if self.task == Task::Translate {
+            let source = quantities::quantities(input);
+            let raw = reply["text"].as_str().ok_or("invalid")?.trim();
+            if raw.is_empty() || raw.len() > 12000 || raw.contains('\0') {
+                return Err("invalid".into());
+            }
+            let translated = quantities::quantities(raw);
+            if digits(&source) != digits(&translated)
+                && (self.input["language"] != "en"
+                    || digits(&source) != digits(&quantities::english(input, &translated)))
+            {
+                return Err("invalid".into());
+            }
+            raw
+        } else {
+            checked(input, &reply["text"])?
+        };
         if self.task == Task::Shorten {
             // EDIT uses CRLF; the model may use LF for the very same line break.
             let length = |s: &str| s.trim().replace("\r\n", "\n").chars().count();
@@ -339,6 +370,29 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn translation_accepts_equivalent_spelled_out_counts_but_not_omitted_or_changed_values() {
+        let request = Request {
+            revision: 1,
+            target: "selection".into(),
+            task: Task::Translate,
+            input: json!({"text":"第二个按钮的圆角调成十六个像素。","language":"en"}),
+        };
+        let check = |text: &str| {
+            request
+                .validate(
+                    "r1",
+                    &json!({"target":"selection","requestId":"r1","text":text}),
+                )
+                .is_ok()
+        };
+        assert!(check("Set the second button radius to 16 pixels."));
+        assert!(check("Set button 2 radius to 16px."));
+        assert!(!check("Set the third button radius to 16 pixels."));
+        assert!(!check("Set the second button radius to 6 pixels."));
+        assert!(!check("Set button radius to 16 pixels."));
+    }
+
     #[test]
     fn draft_ids_numbers_and_request_must_match() {
         let mut reply = json!({"target":"draft","requestId":"r1","items":[{"id":"a1","text":"16px"},{"id":"a3","text":"保留"}]});

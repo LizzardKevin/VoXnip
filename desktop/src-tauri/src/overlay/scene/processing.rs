@@ -143,6 +143,8 @@ impl Scene<'_> {
     }
 
     pub(super) fn discard_processed(&mut self) {
+        self.ui.pair = None;
+        self.ui.menu = None;
         self.processing = None;
         self.review = None;
         self.reflow();
@@ -189,6 +191,7 @@ impl Scene<'_> {
                     return;
                 }
                 self.board.touch();
+                self.reading = None;
                 self.discard_processed();
                 return;
             }

@@ -8,6 +8,9 @@ const HOST: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> Result<(), String> {
     let mut args = env::args_os().skip(1).map(PathBuf::from);
+    let spec: serde_json::Value =
+        serde_json::from_str(include_str!("../../../plugins/qwen/plugin.json")).unwrap();
+    let expected = spec["version"].as_str().unwrap();
     let root = args.next().ok_or("expected an absolute plugin directory")?;
     let package = args.next();
     if args.next().is_some() || !root.is_absolute() {
@@ -18,7 +21,7 @@ fn main() -> Result<(), String> {
         // Only initialize a new staging directory. Never merge with a user's catalog.
         fs::create_dir(&root).map_err(|e| e.to_string())?;
         let preview = catalog.inspect(&source, None)?;
-        if !preview.info.official_agent() || preview.info.version != HOST {
+        if !preview.info.official_agent() || preview.info.version != expected {
             return Err("expected the matching official Agent".into());
         }
         catalog.install(&source, None, &preview.digest)?;
@@ -28,7 +31,7 @@ fn main() -> Result<(), String> {
     let [agent] = entries.as_slice() else {
         return Err("expected exactly one plugin".into());
     };
-    if !agent.official_agent() || !agent.enabled || !agent.active || agent.version != HOST {
+    if !agent.official_agent() || !agent.enabled || !agent.active || agent.version != expected {
         return Err("Agent must be enabled and selected".into());
     }
     // Recheck the signed receipt, installed files and activation at the final location.

@@ -122,7 +122,7 @@ def validate_settings(settings):
 
 
 def validate(spec, signed):
-    check(isinstance(spec, dict) and FIELDS <= spec.keys() <= FIELDS | {"resources", "settings"},
+    check(isinstance(spec, dict) and FIELDS <= spec.keys() <= FIELDS | {"resources", "settings", "inputs"},
           "请按插件规范填写声明，files 由打包器生成")
     check(type(spec["format"]) is int and spec["format"] in (1, 2) and spec["target"] == "windows-x86_64",
           "仅支持格式 1 和 2 的 Windows x64 插件")
@@ -159,6 +159,11 @@ def validate(spec, signed):
     check(cap != "compact" or (spec["format"] == 2 and plugin == "org.voxnip.qwen"),
           "Agent 专用协议仅适用于格式 2 的官方 Agent")
     protocol, *access = INTERFACES[cap]
+    inputs = spec.get("inputs", [])
+    if inputs != []:
+        check(cap in {"translate", "selection"} and inputs == ["selection-text/1"],
+              '只有 translate 或 selection 插件可声明 inputs 为 ["selection-text/1"]')
+        access.append("selection.text")
     if cap == "ocr" and spec["format"] == 2:
         protocol = "selection-png/2"
     check(spec["protocol"] == protocol and spec["access"] == access,

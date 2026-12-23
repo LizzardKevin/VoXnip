@@ -80,6 +80,10 @@ impl Scene<'_> {
             self.toggle_processed(p);
             return Ok(Next::Stay);
         }
+        if self.ui.pair.is_some() {
+            self.discard_processed();
+            return Ok(Next::Stay);
+        }
         if let Some(layer) = self.reading.as_mut() {
             if self.board.crop().is_some_and(|area| area.contains(p)) {
                 layer.click(p, double);

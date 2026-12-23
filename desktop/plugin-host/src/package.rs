@@ -237,6 +237,8 @@ struct Manifest {
     entry: String,
     capability: String,
     protocol: String,
+    #[serde(default)]
+    inputs: Vec<String>,
     access: Vec<String>,
     #[serde(default, deserialize_with = "settings::schema")]
     settings: Option<Vec<Setting>>,
@@ -300,6 +302,44 @@ pub fn original_protocol(capability: &str, format: u32) -> Result<(&'static str,
     })
 }
 
+// Apply the same rules to incoming manifests and previously saved catalog
+// records. Additional inputs can only extend a compatible primary protocol.
+pub(super) fn compatible(
+    format: u32,
+    capability: &str,
+    protocol: &str,
+    inputs: &[String],
+    access: &[String],
+) -> bool {
+    let access = if inputs.is_empty() {
+        access
+    } else {
+        let Some((permission, base)) = access.split_last() else {
+            return false;
+        };
+        if format != 2
+            || protocol != "selection-action/1"
+            || !matches!(capability, "translate" | "selection")
+            || inputs != ["selection-text/1"]
+            || permission != "selection.text"
+        {
+            return false;
+        }
+        base
+    };
+    match (format, capability) {
+        (2, "compact") if matches!(protocol, AGENT | AGENT_V2) => access == AGENT_ACCESS,
+        (2, "recognition") => {
+            protocol == "recognition/1" && access == ["selection.image", "ink.strokes"]
+        }
+        (2, "translate") => {
+            protocol == "selection-action/1" && access == ["selection.image", "agent.translate"]
+        }
+        _ => original_protocol(capability, format)
+            .is_ok_and(|(expected, permission)| protocol == expected && access == [permission]),
+    }
+}
+
 impl Manifest {
     fn check(&self, host: &Version, sizes: &BTreeMap<String, u64>) -> Result<Checks> {
         identity(&self.id, &self.version)?;
@@ -310,17 +350,6 @@ impl Manifest {
             Version::parse(v).map_err(|_| "incompatible")
         };
         let embedded = matches!(self.protocol.as_str(), AGENT | AGENT_V2);
-        let compatible = if embedded && self.capability == "compact" && self.format == 2 {
-            self.access == AGENT_ACCESS
-        } else if self.capability == "recognition" && self.format == 2 {
-            self.protocol == "recognition/1" && self.access == ["selection.image", "ink.strokes"]
-        } else if self.capability == "translate" && self.format == 2 {
-            self.protocol == "selection-action/1"
-                && self.access == ["selection.image", "agent.translate"]
-        } else {
-            let (protocol, access) = original_protocol(&self.capability, self.format)?;
-            self.protocol == protocol && self.access == [access]
-        };
         if !matches!(self.format, 1 | 2)
             || self.host.api != 1
             || self.target != "windows-x86_64"
@@ -333,7 +362,13 @@ impl Manifest {
                 .map(parse)
                 .transpose()?
                 .is_some_and(|max| !host.cmp_precedence(&max).is_lt())
-            || !compatible
+            || !compatible(
+                self.format,
+                &self.capability,
+                &self.protocol,
+                &self.inputs,
+                &self.access,
+            )
         {
             return Err("incompatible".into());
         }
@@ -458,6 +493,7 @@ impl Catalog {
         let settings = m.settings.unwrap_or_default();
         let info = Info {
             protocol: m.protocol,
+            inputs: m.inputs,
             format: m.format,
             settings_values: settings::defaults(&settings)?,
             settings,

@@ -393,8 +393,18 @@ fn run(
                     Err(err) if err == "agentRequired" => {
                         scene.notify("请先安装并启用 Agent，在 Agent 设置中下载模型")
                     }
+                    Err(err) if err == "readerFailed" => {
+                        scene.notify("无法读取选区，请检查视觉模型或指定原文语言")
+                    }
+                    Err(err) if err == "invalidSelection" => scene.notify("请重新选择较短的文字"),
+                    Err(err) if err == "translationSameLanguage" => {
+                        scene.notify("原文与目标语言相同，请切换翻译方向")
+                    }
+                    Err(err) if err == "translationUnchanged" => {
+                        scene.notify("未得到可核对的译文，请检查原文或更换语言")
+                    }
                     Err(err) if err == "translationFailed" => {
-                        scene.notify("未生成译文，请检查目标语言和本机模型")
+                        scene.notify("翻译失败，请在 Agent 设置中测试模型")
                     }
                     Err(err) => {
                         scene.disable_replay();
@@ -527,28 +537,13 @@ fn run(
             }
             let attach = next == Next::Done && scene.attach_replay();
             if matches!(next, Next::Play | Next::LiveSave | Next::Read(_)) || attach {
-                let image = frame.final_image(&scene.board, area)?;
                 let work = match next {
                     Next::Read(crate::plugins::Kind::Compact) => {
-                        let question: Vec<u16> = toolbar::tr(
-                            &options.lang,
-                            "仅将当前已遮挡的选区交给本机模型分析，继续吗？",
-                        )
-                        .encode_utf16()
-                        .chain([0])
-                        .collect();
-                        if MessageBoxW(
-                            hwnd,
-                            question.as_ptr(),
-                            windows_sys::w!("VoXnip Agent"),
-                            MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
-                        ) != IDYES
-                        {
-                            frame.invalidate(hwnd);
-                            continue;
-                        }
                         scene.working = Some("正在分析选区 · Esc 取消");
-                        delivery::Job::describe(image, options.lang.clone())
+                        delivery::Job::describe(
+                            frame.final_image(&scene.board, area)?,
+                            options.lang.clone(),
+                        )
                     }
                     Next::Read(kind) => {
                         scene.working = Some(if kind == crate::plugins::Kind::Translate {
@@ -556,17 +551,33 @@ fn run(
                         } else {
                             "正在识别 · Esc 取消"
                         });
-                        delivery::Job::read(
-                            kind,
-                            image,
-                            if kind == crate::plugins::Kind::Translate {
-                                options.editor.voice.dictionary.clone()
-                            } else {
-                                vec![]
-                            },
-                        )
+                        let dictionary = if kind == crate::plugins::Kind::Translate {
+                            options.editor.voice.dictionary.clone()
+                        } else {
+                            vec![]
+                        };
+                        if scene.has_selected_input() {
+                            match scene.selected_payload() {
+                                Some(selected) => delivery::Job::selected(
+                                    kind,
+                                    selected,
+                                    [area.width, area.height],
+                                    dictionary,
+                                    scene.translation_pair(),
+                                ),
+                                None => Err("invalidSelection".into()),
+                            }
+                        } else {
+                            delivery::Job::read(
+                                kind,
+                                frame.final_image(&scene.board, area)?,
+                                dictionary,
+                                scene.translation_pair(),
+                            )
+                        }
                     }
                     _ => {
+                        let image = frame.final_image(&scene.board, area)?;
                         let replay = crate::markup::replay::Replay::new(
                             &scene.board.doc,
                             frame.crop(area)?,

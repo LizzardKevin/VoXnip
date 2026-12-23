@@ -3,7 +3,7 @@
 use super::{launch, pipe::exchange, Kind};
 mod action;
 use crate::output::Image;
-pub(crate) use action::{process, Outcome};
+pub(crate) use action::{process, Outcome, SelectedText, SelectionInput};
 use serde::Deserialize;
 use std::{io::Cursor, time::Duration};
 

@@ -21,6 +21,7 @@ const access = {
   'agent.translate': '使用本机 Agent 翻译识别出的文字',
   'history.images': '在历史中选中的图片',
   'ink.strokes': '手写笔迹',
+  'selection.text': '仅选中的文字和位置',
   'selection.image': '遮挡后的选区图片',
   'screen.region': '滚动时的屏幕选区',
   'annotation.text': '当前标注和说明文字',

@@ -98,17 +98,36 @@ fn parse(kind: Kind, bytes: &[u8], size: [i32; 2]) -> Result<Reply, String> {
     Ok(reply)
 }
 
+#[derive(Debug)]
+pub(crate) struct SelectedText {
+    pub text: String,
+    pub area: Region,
+}
+
+pub(crate) enum SelectionInput<'a> {
+    Pixels(&'a [u8]),
+    Text(SelectedText),
+}
+
+fn inside(inner: Region, outer: Region) -> bool {
+    inner[0] >= outer[0]
+        && inner[1] >= outer[1]
+        && inner[0] + inner[2] <= outer[0] + outer[2]
+        && inner[1] + inner[3] <= outer[1] + outer[3]
+}
+
 pub(crate) fn process(
     kind: Kind,
-    png: &[u8],
+    input: SelectionInput<'_>,
     size: [i32; 2],
     cancel: &AtomicBool,
     dictionary: &[String],
+    pair: Option<super::super::LanguagePair>,
 ) -> Result<Outcome, String> {
     if !matches!(kind, Kind::Selection | Kind::Redact | Kind::Translate) {
         return Err("failed".into());
     }
-    if png.len() > MAX_RECOGNITION_PNG
+    if matches!(input, SelectionInput::Pixels(png) if png.len()>MAX_RECOGNITION_PNG)
         || size[0].max(size[1]) > 16384
         || size[0] * size[1] > 16 * 1024 * 1024
     {
@@ -117,7 +136,65 @@ pub(crate) fn process(
     if kind == Kind::Translate && !compact::installed() {
         return Err("agentRequired".into());
     }
-    let cmd = launch(kind).map_err(|_| "unavailable")?;
+    let mut cmd = launch(kind).map_err(|_| "unavailable")?;
+    if let (Kind::Translate, Some(pair)) = (kind, pair) {
+        if pair.source == pair.target {
+            return Err("translationSameLanguage".into());
+        }
+        // Override only this process. Preserve custom provider options and the saved defaults.
+        let key = "VOXNIP_PLUGIN_SETTINGS";
+        let mut values = cmd
+            .get_envs()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v)
+            .and_then(|v| v.to_str())
+            .and_then(|s| {
+                serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(s).ok()
+            })
+            .unwrap_or_default();
+        values.insert("language".into(), pair.source.into());
+        values.insert("target".into(), pair.target.into());
+        cmd.env(key, serde_json::Value::Object(values).to_string());
+    }
+    let input = match (kind, input, pair) {
+        // OCR for a mixed page must not guess a single system language. Only
+        // the explicitly requested, flattened area goes to the local reader.
+        (Kind::Translate, SelectionInput::Pixels(png), Some(direction))
+            if cmd.accepts_text
+                && cmd.id == "org.voxnip.translate"
+                && (direction.source == "auto" || !matches!(direction.source, "zh" | "en")) =>
+        {
+            let text =
+                compact::read_selection(png, direction.source, cancel).map_err(|e| {
+                    match e.as_str() {
+                        "cancelled" | "imageSize" => e,
+                        _ => "readerFailed".into(),
+                    }
+                })?;
+            SelectionInput::Text(SelectedText {
+                text,
+                area: [0, 0, size[0], size[1]],
+            })
+        }
+        (_, data, _) => data,
+    };
+    let payload;
+    let (bytes, selected) = match input {
+        SelectionInput::Pixels(png) => (png, None),
+        SelectionInput::Text(selection) => {
+            if !cmd.accepts_text
+                || !matches!(kind, Kind::Translate | Kind::Selection)
+                || selection.text.trim().is_empty()
+                || selection.text.len() > 12000
+                || !contains(size, selection.area)
+            {
+                return Err("invalidSelection".into());
+            }
+            cmd.arg("--selection-text");
+            payload=serde_json::to_vec(&serde_json::json!({"protocol":"selection-text/1","text":selection.text,"area":selection.area})).map_err(|_|"failed")?;
+            (payload.as_slice(), Some(selection.area))
+        }
+    };
     let max = if kind == Kind::Selection {
         25 * 1024 * 1024
     } else {
@@ -125,7 +202,7 @@ pub(crate) fn process(
     };
     let bytes = exchange(
         cmd,
-        Some(png),
+        Some(bytes),
         max,
         Some(Duration::from_secs(30)),
         Some(cancel),
@@ -134,21 +211,24 @@ pub(crate) fn process(
     if cancel.load(Ordering::Acquire) {
         return Err("cancelled".into());
     }
-    match parse(kind, &bytes, size)? {
+    let reply = parse(kind, &bytes, size)?;
+    if let Some(bounds) = selected {
+        match &reply {
+            Reply::Translate { area, .. } if !inside(*area, bounds) => return Err("failed".into()),
+            Reply::Redact { areas } if areas.iter().any(|a| !inside(*a, bounds)) => {
+                return Err("failed".into())
+            }
+            _ => {}
+        }
+    }
+    match reply {
         Reply::Text { text } => Ok(Outcome::Text(text)),
         Reply::Translate {
             text: source,
             language,
             area,
         } => {
-            let text = compact::Request {
-                revision: 0,
-                target: "selection".into(),
-                task: compact::Task::Translate,
-                input: serde_json::json!({"text":source,"language":language,"terms":compact::matching_terms(&source,dictionary)}),
-            }
-            .run_blocking(cancel)
-            .map_err(|_| "translationFailed")?;
+            let text = translate(&source, &language, cancel, dictionary)?;
             Ok(Outcome::Translation { source, text, area })
         }
         Reply::Redact { areas } => Ok(Outcome::Redactions(areas)),
@@ -159,9 +239,87 @@ pub(crate) fn process(
     }
 }
 
+fn translation_error(code: &str, source: &str, language: &str) -> String {
+    let han = |c: char| matches!(c, '\u{3400}'..='\u{9fff}'|'\u{f900}'..='\u{faff}');
+    let kana = |c: char| matches!(c, '\u{3040}'..='\u{30ff}'|'\u{ff66}'..='\u{ff9f}');
+    let hangul = |c: char| matches!(c, '\u{ac00}'..='\u{d7a3}');
+    let same = match language {
+        "zh" => {
+            source.contains(han)
+                && !source.contains(kana)
+                && !source.contains(hangul)
+                && !source.contains(|c: char| c.is_ascii_alphabetic())
+        }
+        "en" => source.contains(|c: char| c.is_ascii_alphabetic()) && source.is_ascii(),
+        "ja" => source.contains(kana) && !source.contains(|c: char| c.is_ascii_alphabetic()),
+        "ko" => source.contains(hangul) && !source.contains(|c: char| c.is_ascii_alphabetic()),
+        _ => false,
+    };
+    match code {
+        "unchanged" if same => "translationSameLanguage",
+        "invalid" | "unchanged" => "translationUnchanged",
+        "runtimeTerms" | "missing" | "unavailable" | "disabled" => "agentRequired",
+        _ => "translationFailed",
+    }
+    .to_owned()
+}
+
+fn translate(
+    source: &str,
+    language: &str,
+    cancel: &AtomicBool,
+    dictionary: &[String],
+) -> Result<String, String> {
+    let text = compact::Request {
+        revision: 0,
+        target: "selection".into(),
+        task: compact::Task::Translate,
+        input: serde_json::json!({"text":source,"language":language,"terms":compact::matching_terms(source,dictionary)}),
+    }
+    .run_blocking(cancel)
+    .map_err(|code|translation_error(&code,source,language))?;
+    let letters = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    if letters(source) == letters(&text) {
+        return Err(translation_error("unchanged", source, language));
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn translation_rejections_distinguish_language_and_model_problems() {
+        for (source, target) in [("打开设置窗口", "zh"), ("Open settings", "en")] {
+            assert_eq!(
+                translation_error("unchanged", source, target),
+                "translationSameLanguage"
+            );
+            assert_eq!(
+                translation_error("timeout", source, target),
+                "translationFailed"
+            );
+        }
+        for (source, target) in [
+            ("打开设置窗口", "en"),
+            ("設定画面を開く", "zh"),
+            ("Open settings\n保存按钮", "zh"),
+        ] {
+            assert_eq!(
+                translation_error("unchanged", source, target),
+                "translationUnchanged"
+            );
+            assert_eq!(
+                translation_error("invalid", source, target),
+                "translationUnchanged"
+            );
+        }
+    }
     #[test]
     fn permissions_are_exhaustive_and_boxes_cannot_escape_the_crop() {
         for data in [

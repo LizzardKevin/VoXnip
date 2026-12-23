@@ -147,6 +147,16 @@ fn present(dir: &Path) -> Result<u64> {
     }
     Ok(total)
 }
+// Before consent only inspect metadata. Partial downloads do not count.
+// The full digest check and inference still require an accepted receipt.
+pub(super) fn local_files() -> bool {
+    directory().is_ok_and(|dir| complete_files(&dir, [&TEXT, &VISION]))
+}
+fn complete_files(dir: &Path, assets: [&Asset; 2]) -> bool {
+    assets
+        .into_iter()
+        .all(|asset| size(&dir.join(asset.name)) == Ok(asset.size))
+}
 pub async fn status(events: &Channel<Progress>) -> Result<()> {
     let dir = directory()?;
     let bytes = present(&dir)?;
@@ -294,6 +304,39 @@ fn quarantine(path: &Path) -> Result<()> {
             .as_nanos()
     ));
     fs::rename(path, rejected).map_err(|_| STORAGE)
+}
+
+#[test]
+fn first_use_only_counts_complete_local_model_files() {
+    let dir = std::env::temp_dir().join(format!(
+        "voxnip-model-status-{}-{}",
+        std::process::id(),
+        crate::output::file_stem()
+    ));
+    let text = Asset {
+        name: TEXT.name,
+        size: 4,
+        hash: "",
+    };
+    let vision = Asset {
+        name: VISION.name,
+        size: 3,
+        hash: "",
+    };
+    let present = || complete_files(&dir, [&text, &vision]);
+    assert!(!present());
+    assert!(!dir.exists());
+    fs::create_dir(&dir).unwrap();
+    let adapter = dir.join(vision.name);
+    fs::write(dir.join(text.name), b"text").unwrap();
+    fs::write(partial(&adapter), b"img").unwrap();
+    assert!(!present());
+    fs::write(&adapter, b"i").unwrap();
+    assert!(!present());
+    fs::write(&adapter, b"img").unwrap();
+    assert!(present());
+    assert_eq!(fs::read(&adapter).unwrap(), b"img");
+    fs::remove_dir_all(dir).unwrap();
 }
 
 struct Transfer;

@@ -1,4 +1,18 @@
 fn main() {
+    for (package, key) in [
+        ("qwen", "AGENT_VERSION"),
+        ("translate", "TRANSLATE_VERSION"),
+    ] {
+        let path = format!("../../plugins/{package}/plugin.json");
+        println!("cargo:rerun-if-changed={path}");
+        let spec: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let version = spec["version"].as_str().unwrap();
+        assert!(
+            version.split('.').count() == 3 && version.split('.').all(|s| s.parse::<u32>().is_ok())
+        );
+        println!("cargo:rustc-env={key}={version}");
+    }
     compile_glass();
     toolbar_glyphs();
     let css = "../../prototype/settings.css";

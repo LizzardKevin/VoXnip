@@ -1,5 +1,6 @@
 //! Reject changes to literal values even in translations. For automatic
 //! correction also bound the distance from the original transcription.
+use super::super::quantities;
 use super::{
     super::{dictation, preserves_constraints},
     valid_text,
@@ -74,4 +75,63 @@ pub(super) fn minor(source: &str, result: &str) -> bool {
         std::mem::swap(&mut prev, &mut row);
     }
     prev[b.len()] <= limit
+}
+
+/// Dates are presented in unambiguous source order to prevent a locale from
+/// moving a month past a day, which would otherwise fail the literal checks.
+pub(super) fn translation_input(source: &str) -> String {
+    static DATE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"([0-9]{4})年[ ]*([0-9]{1,2})月[ ]*([0-9]{1,2})日").unwrap());
+    let value = DATE.replace_all(source, "$1-$2-$3");
+    quantities::quantities(&value)
+        .replace("个像素", "px")
+        .replace("像素", "px")
+        .replace(" px", "px")
+}
+
+pub(super) fn translated(source: &str, result: &str, language: &str) -> bool {
+    if !valid_text(result)
+        || !result.contains(char::is_alphanumeric)
+        || result.to_ascii_lowercase().contains("think>")
+        || result.contains("\x60\x60\x60")
+    {
+        return false;
+    }
+    let letters = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    if letters(source) == letters(result) {
+        return false;
+    }
+    if matches!(language, "en" | "fr" | "es") && !result.chars().any(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    if language == "zh" && source.contains(super::kana) && result.contains(super::kana) {
+        return false;
+    }
+    let mut input = translation_input(source);
+    let mut output = translation_input(result);
+    if language == "en" && source.contains("像素") {
+        output = output.replace(" pixels", "px").replace(" pixel", "px");
+    }
+    if language == "en" && source.contains("二维码") {
+        input = input.replace("二维码", "QR code");
+    }
+    if language == "en" {
+        for (when, period) in [("上午", "a.m."), ("下午", "p.m.")] {
+            if source.contains(when) {
+                let clock = period.replace('.', "").to_uppercase();
+                if output.contains(period) || output.contains(&clock) {
+                    output = output.replace(period, "").replace(&clock, "");
+                } else {
+                    return false;
+                }
+            }
+        }
+    }
+    let valid = |out: &str| protected(&input).eq(protected(out));
+    valid(&output) || (language == "en" && valid(&quantities::english(source, &output)))
 }

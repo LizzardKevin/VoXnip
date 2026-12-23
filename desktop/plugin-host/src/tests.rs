@@ -47,21 +47,45 @@ fn packaged_providers() {
         env!("CARGO_PKG_VERSION"),
     )
     .unwrap();
-    for (cap, name) in [
-        ("recognition", "Recognition"),
-        ("translate", "Translate"),
-        ("redact", "Redact"),
-        ("stitch", "Stitch"),
-        ("compact", "Agent-llama3"),
+    for (cap, name, spec) in [
+        (
+            "recognition",
+            "Recognition",
+            include_str!("../../../plugins/recognition/plugin.json"),
+        ),
+        (
+            "translate",
+            "Translate",
+            include_str!("../../../plugins/translate/plugin.json"),
+        ),
+        (
+            "redact",
+            "Redact",
+            include_str!("../../../plugins/redact/plugin.json"),
+        ),
+        (
+            "stitch",
+            "Stitch",
+            include_str!("../../../plugins/stitch/plugin.json"),
+        ),
+        (
+            "compact",
+            "Agent-llama3",
+            include_str!("../../../plugins/qwen/plugin.json"),
+        ),
     ] {
-        let file = dir.join(format!(
-            "VoXnip-{name}-{}-windows-x64.vxplugin",
-            env!("CARGO_PKG_VERSION")
-        ));
+        let spec: Value = serde_json::from_str(spec).unwrap();
+        let version = spec["version"].as_str().unwrap();
+        let file = dir.join(format!("VoXnip-{name}-{version}-windows-x64.vxplugin"));
         let digest = hash(&fs::read(&file).unwrap());
 
         let preview = cat.inspect(&file, None).unwrap();
         assert_eq!(preview.info.capability, cap);
+        assert_eq!(preview.info.version, version);
+        assert_eq!(
+            json!(preview.info.inputs),
+            spec.get("inputs").cloned().unwrap_or(json!([]))
+        );
         assert!(preview.info.official && preview.info.signed && !preview.info.development);
         let info = cat.install(&file, None, &digest).unwrap();
         assert!(info.active);
@@ -1114,5 +1138,79 @@ fn action_packages_require_exact_inputs_and_cannot_impersonate_an_agent() {
             invalid[key] = value;
             assert!(inspect(invalid).is_err(), "{cap} {key}");
         }
+    }
+}
+
+#[test]
+fn selection_text_is_opt_in_and_cannot_be_granted_by_catalog_edits() {
+    for cap in ["translate", "selection"] {
+        let fixture = Fixture::new();
+        let host = fixture.catalog();
+        let mut manifest = configurable("1.0.0");
+        manifest["capability"] = json!(cap);
+        manifest["protocol"] = json!("selection-action/1");
+        let mut access = vec!["selection.image"];
+        if cap == "translate" {
+            access.push("agent.translate");
+        }
+        manifest["access"] = json!(access);
+        let install = |m| {
+            let bytes = zip(&entries(m));
+            host.install(&fixture.write(&bytes), None, &hash(&bytes))
+                .unwrap()
+        };
+        assert!(install(manifest.clone()).inputs.is_empty());
+        // A catalog written before the inputs field existed has the same
+        // permission set as the originally installed PNG-only receipt.
+        let mut state: Value = serde_json::from_slice(&fs::read(host.state()).unwrap()).unwrap();
+        state[ID]["current"]["info"]
+            .as_object_mut()
+            .unwrap()
+            .remove("inputs");
+        fs::write(host.state(), serde_json::to_vec(&state).unwrap()).unwrap();
+        assert!(host.list().unwrap()[0].inputs.is_empty());
+        host.launch(cap).unwrap();
+        let mut forged = state.clone();
+        forged[ID]["current"]["info"]["inputs"] = json!(["selection-text/1"]);
+        fs::write(host.state(), serde_json::to_vec(&forged).unwrap()).unwrap();
+        assert!(host.list().is_err());
+        access.push("selection.text");
+        forged[ID]["current"]["info"]["access"] = json!(access);
+        fs::write(host.state(), serde_json::to_vec(&forged).unwrap()).unwrap();
+        assert!(host.launch(cap).is_err());
+        fs::write(host.state(), serde_json::to_vec(&state).unwrap()).unwrap();
+
+        manifest["version"] = json!("1.1.0");
+        let inspect = |m| host.inspect(&fixture.write(&zip(&entries(m))), None);
+        let mut no_input = manifest.clone();
+        no_input["access"] = json!(access);
+        assert!(inspect(no_input).is_err());
+        manifest["inputs"] = json!(["selection-text/1"]);
+        assert!(inspect(manifest.clone()).is_err());
+        manifest["access"] = json!(access);
+        for (key, bad) in [
+            ("inputs", json!(null)),
+            ("inputs", json!([])),
+            ("inputs", json!("selection-text/1")),
+            ("inputs", json!(["selection-text/1", "selection-text/1"])),
+            ("inputs", json!(["selection-text/2"])),
+            ("capability", json!("redact")),
+            ("protocol", json!("selection-text/1")),
+            ("format", json!(1)),
+            ("access", json!(["selection.text", "selection.image"])),
+        ] {
+            let mut rejected = manifest.clone();
+            rejected[key] = bad;
+            assert!(inspect(rejected).is_err(), "{cap} {key}");
+        }
+        let preview = inspect(manifest.clone()).unwrap();
+        assert_eq!(preview.info.inputs, ["selection-text/1"]);
+        assert_eq!(preview.info.access, access);
+        assert_eq!(install(manifest).inputs, ["selection-text/1"]);
+        host.launch(cap).unwrap();
+        assert_eq!(host.list().unwrap()[0].inputs, ["selection-text/1"]);
+        host.rollback(ID).unwrap();
+        assert!(host.list().unwrap()[0].inputs.is_empty());
+        host.launch(cap).unwrap();
     }
 }

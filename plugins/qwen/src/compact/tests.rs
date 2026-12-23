@@ -538,3 +538,112 @@ fn long_form_rephrases_only_after_retaining_all_measurements() {
         Err("unchanged")
     );
 }
+
+#[test]
+fn translating_chinese_distinguishes_words_from_units_ordinals_and_dates() {
+    for (source, translated) in [
+        ("这个功能十分方便。", "This feature is very convenient."),
+        ("二维码识别", "QR code recognition"),
+        (
+            "第二个按钮的圆角调成十六个像素，不要改背景。",
+            "Set the second button radius to 16 pixels. Do not change the background.",
+        ),
+        (
+            "第2个按钮左移16px。",
+            "Move the second button 16px to the left.",
+        ),
+        ("申请日期：2026年12月 24日。", "Date: 2026-12-24."),
+        ("明天上午九点开会。", "Meeting tomorrow at 9 a.m."),
+        ("请选择三个文件。", "Please select three files."),
+        (
+            "VoXnip 0.1.1 支持 80% 缩放。",
+            "VoXnip 0.1.1 supports 80% scaling.",
+        ),
+    ] {
+        let (reply, _) = invoke(
+            job("translate", json!({"text":source,"language":"en"})),
+            json!({"text":translated}),
+        );
+        assert_eq!(reply.unwrap()["text"], translated);
+    }
+    for (source, changed) in [
+        (
+            "第二个按钮左移十六个像素",
+            "Move the third button 16 pixels left.",
+        ),
+        (
+            "第二个按钮左移十六个像素",
+            "Move the second button 6 pixels left.",
+        ),
+        (
+            "第二个按钮左移十六个像素",
+            "Move the second button 16 points left.",
+        ),
+        ("明天上午九点开会。", "Meeting tomorrow at 9 p.m."),
+        ("你好，世界！", "你好 ， 世界 ！"),
+        ("VoXnip 0.1.1 的设置", "Settings for VoXnip 0.1.2"),
+        ("VoXnip 0.1.1 的设置", "Settings for Voxnip 0.1.1"),
+    ] {
+        assert!(
+            invoke(
+                job("translate", json!({"text":source,"language":"en"})),
+                json!({"text":changed})
+            )
+            .0
+            .is_err(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn mixed_japanese_and_english_lines_keep_their_coordinates_and_existing_chinese() {
+    let input = json!({"op":"translate","target":"selection","requestId":"t","input":{
+        "text":"Save changes\n新しいファイルを作成する\n保留中文。\nClick to save 保存する\nCancel","language":"zh"
+    }});
+    let run = |japanese: &str| {
+        execute(input.to_string().as_bytes(), "{}", &mut |_, req| {
+            let data: Value =
+                serde_json::from_str(req["messages"][1]["content"].as_str().unwrap()).unwrap();
+            let text = match data["text"].as_str().unwrap() {
+                "Save changes\nClick to save\nCancel" => "保存更改\n点击保存\n取消",
+                "新しいファイルを作成する\n保存する" => japanese,
+                other => panic!("Unexpected group: {other}"),
+            };
+            Ok(response(json!({"text":text})))
+        })
+    };
+    assert_eq!(
+        run("新建文件\n保存").unwrap()["text"],
+        "保存更改\n新建文件\n保留中文。\n点击保存 保存\n取消"
+    );
+    assert!(run("新建文件").is_err());
+    assert!(run("新建文件\n保存する").is_err());
+}
+
+#[test]
+fn read_selection_returns_only_multilingual_original_text() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let mut bytes = vec![];
+    let encoder = png::Encoder::new(&mut bytes, 1, 1);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(&[123]).unwrap();
+    writer.finish().unwrap();
+    let mut input = json!({"op":"readSelection","target":"selection","requestId":"t","input":{
+        "image":STANDARD.encode(bytes),"language":"auto"
+    }});
+    let text = "Save changes\nファイルを保存する\n保留中文。";
+    let result = execute(input.to_string().as_bytes(), "{}", &mut |_, req| {
+        assert!(req["messages"][1]["content"].is_array());
+        Ok(response(json!({"text":text})))
+    })
+    .unwrap();
+    assert_eq!(result["text"], text);
+    input["input"]["image"] = json!("file:///not-permitted");
+    assert_eq!(
+        execute(input.to_string().as_bytes(), "{}", &mut |_, _| panic!(
+            "unexpected model call"
+        )),
+        Err("invalid")
+    );
+}

@@ -55,10 +55,12 @@ impl Palette<'_> {
                         57,
                     )
                 }
+                let primary_action =
+                    matches!(item.cmd, Cmd::Done | Cmd::ApplyResult | Cmd::TranslateNow);
                 let selected = item.selected && !matches!(item.face, Face::Color(_));
                 if options.glass {
-                    if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) || selected {
-                        let radius = if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) {
+                    if primary_action || selected {
+                        let radius = if primary_action {
                             b.height / 2
                         } else {
                             px(14).min(b.height * 2 / 5)
@@ -72,7 +74,7 @@ impl Palette<'_> {
                     } else if over {
                         self.lens(b, px(13), screen, options.dark, Finish::Hover);
                     }
-                } else if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) {
+                } else if primary_action {
                     self.rounded(b, px(11), accent, 256);
                     if over {
                         self.rounded(b, px(11), 0xffffff, 70)
@@ -172,6 +174,21 @@ impl Palette<'_> {
                         self.icon(Icon::Plus, center, px(14), 0xffffff, 0xffffff);
                     }
                     Face::Number(n) => self.label(b, n.to_string(), px(13), primary),
+                    Face::Language(text) => {
+                        self.label(
+                            Area::new(b.x, b.y, b.width - px(14), b.height),
+                            tr(&options.lang, text),
+                            px(13),
+                            primary,
+                        );
+                        self.label(
+                            Area::new(b.right() - px(20), b.y, px(18), b.height),
+                            "▾",
+                            px(14),
+                            primary,
+                        );
+                    }
+                    Face::Swap => self.label(b, "⇄", px(20), primary),
                     Face::Compact => self.label(b, "Compact", px(13), primary),
                     Face::CopyText => {
                         self.label(b, tr(&options.lang, item.name), px(13), contrast(accent))

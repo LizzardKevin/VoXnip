@@ -18,7 +18,7 @@ import pack
 ROOT = Path(__file__).resolve().parent
 OFFICIAL = {
     "recognition": ("recognition", "recognition/1", "selection.image", "ink.strokes"),
-    "translate": ("translate", "selection-action/1", "selection.image", "agent.translate"),
+    "translate": ("translate", "selection-action/1", "selection.image", "agent.translate", "selection.text"),
     "redact": ("redact", "selection-action/1", "selection.image"),
     "stitch": ("stitch", "images-png/1", "history.images"),
     "qwen": ("compact", "agent-text/3", "annotation.text", "selection.image"),
@@ -94,6 +94,10 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(manifest["capability"], cap)
                 self.assertEqual(manifest["protocol"], protocol)
                 self.assertEqual(manifest["access"], access)
+                if kind == "translate":
+                    self.assertEqual(manifest["inputs"], ["selection-text/1"])
+                else:
+                    self.assertNotIn("inputs", manifest)
                 self.assertEqual(set(manifest["name"]), {"zh", "en", "fr", "ja", "es", "ko"})
                 crate = tomllib.loads((directory / "Cargo.toml").read_text("utf8"))["package"]
                 self.assertEqual(manifest["entry"], f"bin/windows-x86_64/{crate['name']}.exe")
@@ -104,6 +108,31 @@ class PackageTests(unittest.TestCase):
                     if "source" in dep:
                         self.assertIn(f"{dep['name']}-{dep['version']}", license_text,
                                       "请同步更新 plugins/LICENSE.txt 中的上游依赖许可")
+
+    def test_selection_text_requires_matching_input_and_access(self):
+        for cap in ("translate", "selection"):
+            base = ["selection.image"] + (["agent.translate"] if cap == "translate" else [])
+            old = dict(format=2, capability=cap, protocol="selection-action/1", settings=[], access=base)
+            new = old | dict(inputs=["selection-text/1"], access=[*base, "selection.text"])
+            for spec in (old, new):
+                self.write_spec(**spec)
+                pack.build(self.spec, self.exe, self.out)
+                manifest = self.verify_unsigned_package()
+                self.assertEqual(manifest.get("inputs"), spec.get("inputs"))
+                self.assertEqual(manifest["access"], spec["access"])
+            previous = self.out.read_bytes()
+            for bad in [
+                old | {"access": new["access"]}, old | {"inputs": new["inputs"]},
+                new | {"access": [*new["access"], "selection.text"]},
+                new | {"access": ["selection.text", *base]},
+                new | {"protocol": "selection-text/1"}, new | {"capability": "redact"},
+                *(new | {"inputs": value} for value in
+                  [None, "selection-text/1", [], ["selection-text/2"], new["inputs"] * 2]),
+            ]:
+                with self.subTest(spec=bad), self.assertRaises(ValueError):
+                    self.write_spec(**bad)
+                    pack.build(self.spec, self.exe, self.out)
+            self.assertEqual(previous, self.out.read_bytes())
 
     def test_community_resources_and_reproducibility(self):
         resources = self.work / "assets"

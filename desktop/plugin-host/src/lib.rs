@@ -33,6 +33,8 @@ fn legacy_format() -> u32 {
 pub struct Info {
     #[serde(default)]
     pub protocol: String,
+    #[serde(default)]
+    pub inputs: Vec<String>,
     #[serde(default = "legacy_format")]
     pub format: u32,
     #[serde(default)]
@@ -208,6 +210,13 @@ impl Catalog {
                     identity(id, &r.info.version)?;
                     settings::validate(&r.info.settings, &r.values)?;
                     if !matches!(r.info.format, 1 | 2)
+                        || !package::compatible(
+                            r.info.format,
+                            &r.info.capability,
+                            &r.info.protocol,
+                            &r.info.inputs,
+                            &r.info.access,
+                        )
                         || (r.info.format == 1 && !r.info.settings.is_empty())
                         || settings::defaults(&r.info.settings)? != r.info.settings_values
                         || id != &r.info.id
