@@ -28,7 +28,7 @@ export function Tour({ finish }) {
     : [
         [
           'ScanLine',
-          values.snap === 'off' ? '按 {key}，拖动框选。' : '按 {key}，拖动框选。按住 Alt 可吸附窗口。',
+          values.snap === 'off' ? '按 {key}，拖动框选。' : values.autoSnap ? '按 {key}，单击吸附或拖动框选。' : '按 {key}，拖动框选。按住 Alt 可吸附窗口。',
         ],
         ['CountVoice', '长按序号或画笔，选择文字或语音标注。语音需先在插件里安装 SenseVoice。'],
         ['Type', '打字时按回车换行，按 Esc 结束输入。'],

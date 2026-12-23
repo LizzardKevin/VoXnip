@@ -1,0 +1,205 @@
+{
+  "format": 2,
+  "id": "org.voxnip.translate",
+  "name": {
+    "zh": "选区翻译",
+    "en": "Translate selection",
+    "fr": "Traduire la sélection",
+    "ja": "選択範囲を翻訳",
+    "es": "Traducir selección",
+    "ko": "선택 영역 번역"
+  },
+  "version": "0.1.1",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.1",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-translate.exe",
+  "capability": "translate",
+  "protocol": "selection-action/1",
+  "access": [
+    "selection.image",
+    "agent.translate"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "target",
+      "type": "choice",
+      "label": {
+        "zh": "翻译为",
+        "en": "Translate to",
+        "fr": "Traduire en",
+        "ja": "翻訳先",
+        "es": "Traducir al",
+        "ko": "번역 언어"
+      },
+      "default": "zh",
+      "options": [
+        {
+          "value": "zh",
+          "label": {
+            "zh": "简体中文",
+            "en": "简体中文",
+            "fr": "简体中文",
+            "ja": "简体中文",
+            "es": "简体中文",
+            "ko": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "zh": "English",
+            "en": "English",
+            "fr": "English",
+            "ja": "English",
+            "es": "English",
+            "ko": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "zh": "Français",
+            "en": "Français",
+            "fr": "Français",
+            "ja": "Français",
+            "es": "Français",
+            "ko": "Français"
+          }
+        },
+        {
+          "value": "ja",
+          "label": {
+            "zh": "日本語",
+            "en": "日本語",
+            "fr": "日本語",
+            "ja": "日本語",
+            "es": "日本語",
+            "ko": "日本語"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "zh": "Español",
+            "en": "Español",
+            "fr": "Español",
+            "ja": "Español",
+            "es": "Español",
+            "ko": "Español"
+          }
+        },
+        {
+          "value": "ko",
+          "label": {
+            "zh": "한국어",
+            "en": "한국어",
+            "fr": "한국어",
+            "ja": "한국어",
+            "es": "한국어",
+            "ko": "한국어"
+          }
+        }
+      ]
+    },
+    {
+      "key": "language",
+      "type": "choice",
+      "label": {
+        "zh": "识别语言",
+        "en": "Recognition language",
+        "fr": "Langue de reconnaissance",
+        "ja": "認識言語",
+        "es": "Idioma de reconocimiento",
+        "ko": "인식 언어"
+      },
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动识别",
+            "en": "Automatic",
+            "fr": "Automatique",
+            "ja": "自動",
+            "es": "Automático",
+            "ko": "자동"
+          }
+        },
+        {
+          "value": "zh",
+          "label": {
+            "zh": "简体中文",
+            "en": "简体中文",
+            "fr": "简体中文",
+            "ja": "简体中文",
+            "es": "简体中文",
+            "ko": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "zh": "English",
+            "en": "English",
+            "fr": "English",
+            "ja": "English",
+            "es": "English",
+            "ko": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "zh": "Français",
+            "en": "Français",
+            "fr": "Français",
+            "ja": "Français",
+            "es": "Français",
+            "ko": "Français"
+          }
+        },
+        {
+          "value": "ja",
+          "label": {
+            "zh": "日本語",
+            "en": "日本語",
+            "fr": "日本語",
+            "ja": "日本語",
+            "es": "日本語",
+            "ko": "日本語"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "zh": "Español",
+            "en": "Español",
+            "fr": "Español",
+            "ja": "Español",
+            "es": "Español",
+            "ko": "Español"
+          }
+        },
+        {
+          "value": "ko",
+          "label": {
+            "zh": "한국어",
+            "en": "한국어",
+            "fr": "한국어",
+            "ja": "한국어",
+            "es": "한국어",
+            "ko": "한국어"
+          }
+        }
+      ]
+    }
+  ]
+}

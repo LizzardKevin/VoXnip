@@ -154,9 +154,7 @@ pub(super) unsafe fn choose(
     at: POINT,
     active: bool,
 ) -> Option<Action> {
-    let plus =
-        (active || crate::plugins::available(crate::plugins::Kind::PinPlus)).then_some(active);
-    let menu = create(options, doc, plus)?;
+    let menu = create(options, doc, Some(active))?;
     let id = TrackPopupMenu(
         menu,
         TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,

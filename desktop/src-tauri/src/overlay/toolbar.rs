@@ -1,5 +1,6 @@
 //! Generates both hit targets and paint data. No duplicated button coordinates.
 mod items;
+pub(super) use items::symbol;
 #[cfg(test)]
 mod tests;
 use super::{
@@ -61,6 +62,7 @@ pub enum Cmd {
     Agent(crate::compact::Task),
     Stop,
     CancelJob,
+    ApplyResult,
     Size,
 }
 
@@ -84,6 +86,7 @@ pub struct Button {
     pub cmd: Cmd,
     pub face: Face,
     pub name: &'static str,
+    pub caption: Option<String>,
     pub enabled: bool,
     pub selected: bool,
     pub group: bool,
@@ -105,6 +108,8 @@ pub struct ToolsUi {
     pub attach_replay: bool,
     pub plugins: Vec<crate::plugins::Kind>,
     pub recognized: bool,
+    pub selection_name: Option<String>,
+    pub processing: Option<&'static str>,
     pub copy_text: bool,
     pub reviewing: bool,
     pub pick: Option<Cmd>,
@@ -200,6 +205,9 @@ impl Button {
     }
     pub fn tooltip(&self, options: &Options) -> String {
         let lang = &options.lang;
+        if let Some(name) = &self.caption {
+            return name.clone();
+        }
         let label = tr(lang, self.name);
         let key = match self.cmd {
             Cmd::Choose(id) if self.group => {

@@ -11,9 +11,10 @@ fn clipboard_preserves_color_and_excludes_unselected_pixels() {
     );
     assert_eq!(color(0x82d3ff), 0xffd382);
 }
-fn fixture(bounds: Area) -> (Frame, Board) {
+pub(in crate::overlay) fn fixture(bounds: Area) -> (Frame, Board) {
     let surface = || unsafe { Surface::new(bounds.width, bounds.height).unwrap() };
     let mut frame = Frame {
+        preview: Preview::default(),
         source: surface(),
         shade: surface(),
         back: surface(),
@@ -221,6 +222,7 @@ fn eyedropper_cannot_read_a_pixel_from_under_a_cover() {
         area,
         revision: 1,
         committed: None,
+        stroke: None,
         image: Image {
             width: 3,
             height: 3,

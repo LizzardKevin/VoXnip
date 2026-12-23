@@ -52,6 +52,9 @@ impl Assist {
         });
     }
 
+    pub fn checking(&self) -> bool {
+        self.probe.is_some()
+    }
     pub fn ready_changed(&mut self) -> bool {
         let Some(rx) = &self.probe else { return false };
         match rx.try_recv() {

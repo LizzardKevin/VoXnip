@@ -26,11 +26,18 @@ impl Scene<'_> {
         }
         let snap = self.options.editor.snap != crate::config::editor::Snap::Off;
         match self.drag {
-            Drag::Crop { .. } | Drag::Resize { .. } => Some(if snap {
-                "Shift 锁定比例 · Alt 吸附边缘"
-            } else {
-                "Shift 锁定比例"
-            }),
+            Drag::Crop { .. } | Drag::Resize { .. } => Some(
+                if snap
+                    && !(self.options.editor.auto_snap && matches!(self.drag, Drag::Crop { .. }))
+                {
+                    "Shift 锁定比例 · Alt 吸附边缘"
+                } else {
+                    "Shift 锁定比例"
+                },
+            ),
+            Drag::Idle if self.board.crop().is_none() && snap && self.options.editor.auto_snap => {
+                Some("单击吸附 · 拖动自由框选 · Alt 暂停吸附")
+            }
             Drag::Idle if self.board.crop().is_none() => {
                 Some(match (snap, self.options.full_double) {
                     (true, true) => "拖动框选 · 按住 Alt 吸附窗口 · 双击全屏",
@@ -89,13 +96,22 @@ impl Scene<'_> {
                 if let Some(layer) = &self.reading {
                     layer.draw(canvas, o.accent);
                 }
+                self.draw_processed(canvas);
                 let handles = editing
+                    && self.processing.is_none()
                     && self.reading.is_none()
                     && !selecting
                     && !self.ui.pin
                     && self.input.is_none()
                     && !self.ui.hidden;
-                canvas.crop(area, o, screen, handles, bars, self.desktop.pos());
+                canvas.crop(
+                    area,
+                    o,
+                    screen,
+                    handles,
+                    bars,
+                    (!self.ring_active()).then(|| self.desktop.pos()),
+                );
             }
             let caption = self.board.editing_caption();
             let card = self
@@ -106,7 +122,9 @@ impl Scene<'_> {
             {
                 let title = tr(
                     &o.lang,
-                    if self.ui.recognized {
+                    if self.processing.is_some() {
+                        "选区翻译"
+                    } else if self.ui.recognized {
                         "识别结果"
                     } else if self.board.draft.as_ref().is_some_and(|d| d.brief) {
                         "编辑草稿"
@@ -197,6 +215,9 @@ impl Scene<'_> {
             );
         }
         canvas.tools(bars, o, screen, self.hover, self.assist.level());
+        if self.draw_ring(canvas) {
+            return;
+        }
         if let Some(prompt) = self.ink_prompt() {
             canvas.ink_prompt(&prompt, screen, o, p);
             return;
@@ -222,6 +243,8 @@ impl Scene<'_> {
             Some(tr(language, self.assist.message()).into())
         } else if let Some((message, _)) = &self.notice {
             Some(message.clone())
+        } else if let Some(processing::Preview::Masks(_)) = &self.processing {
+            Some(tr(language, "单击切换遮挡区域，确认前请检查遗漏").into())
         } else if self.board.editing_caption() || self.review.is_some() || self.ui.menu.is_some() {
             None
         } else if let Some(mark) = self.board.text() {

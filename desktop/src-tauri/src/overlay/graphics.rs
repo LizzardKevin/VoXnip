@@ -1,5 +1,8 @@
 //! The frozen source is immutable after opening a session. Tools and guides
 //! are drawn on a separate DIB. Preview and export share one flattened crop.
+mod damage;
+mod gpu;
+mod lenses;
 use super::{
     board::Board,
     paint::{Label, Palette},
@@ -7,6 +10,8 @@ use super::{
     *,
 };
 use crate::{markup::HistoryPoint, output::Image};
+pub(super) use damage::Damage;
+pub(super) use lenses::Lenses;
 use std::{mem::size_of, slice};
 
 const MEMORY: &str = "内存不足，无法准备截图。";
@@ -94,10 +99,12 @@ struct Layer {
     area: Area,
     revision: u64,
     committed: Option<HistoryPoint>,
+    stroke: Option<(HistoryPoint, Area)>,
     image: Image,
 }
 
 pub(super) struct Frame {
+    preview: Preview,
     source: Surface,
     shade: Surface,
     back: Surface,
@@ -106,6 +113,17 @@ pub(super) struct Frame {
     /// Only present while drawing a new topmost mark. Never cache the
     /// desktop or a flattened edit in the document's undo history.
     underlay: Option<Layer>,
+}
+
+#[derive(Default)]
+struct Preview {
+    scheduled: bool,
+    area: Option<Area>,
+    revision: Option<u64>,
+    stroke: Option<(HistoryPoint, Area)>,
+    playing: bool,
+    ui: Option<Damage>,
+    lenses: Lenses,
 }
 
 impl Frame {
@@ -149,6 +167,7 @@ impl Frame {
             return Err("无法准备截图预览。".into());
         }
         Ok(Self {
+            preview: Preview::default(),
             source,
             shade,
             back: Surface::new(w, h)?,
@@ -197,9 +216,27 @@ impl Frame {
             return Ok(());
         }
         let position = b.doc.history_point();
-        let top = b.showing().filter(|_| {
-            !b.doc.marks().is_empty() && b.draft.as_ref().is_some_and(|d| d.replace.is_none())
-        });
+        let top = b
+            .showing()
+            .filter(|_| b.draft.as_ref().is_some_and(|d| d.replace.is_none()));
+        // The stroked path bounds enclose all antialiased edges. Masks,
+        // text and replacements keep their original full-viewport semantics.
+        use crate::markup::Tool;
+        let stroke = top
+            .filter(|m| {
+                m.note.is_none()
+                    && matches!(
+                        m.tool,
+                        Tool::Arrow
+                            | Tool::Polyline
+                            | Tool::Pen
+                            | Tool::High
+                            | Tool::Rect
+                            | Tool::Ellipse
+                    )
+            })
+            .and_then(|m| area.intersection(Area::from(m.body_bounds()).inset(-2)))
+            .map(|r| (position, r));
         let image = if let Some(mark) = top {
             let mut image = self.draft_background(b, area, position)?;
             if !b.doc.render_top(&mut image.pixels, area.into(), mark) {
@@ -220,6 +257,7 @@ impl Frame {
             area,
             revision: b.revision,
             committed: b.draft.is_none().then_some(position),
+            stroke,
             image,
         });
         Ok(())
@@ -231,6 +269,40 @@ impl Frame {
         area: Area,
         position: HistoryPoint,
     ) -> Result<Image, String> {
+        if let Some((_, old)) = self
+            .layer
+            .as_ref()
+            .filter(|l| l.area == area)
+            .and_then(|l| l.stroke)
+            .filter(|(at, _)| *at == position)
+        {
+            let mut image = self.layer.take().unwrap().image;
+            // Restore only the old stroke, then rasterise the complete new
+            // path in the same viewport to retain identical subpixel edges.
+            for y in old.y..old.bottom() {
+                let dst = ((y - area.y) * area.width + old.x - area.x) as usize;
+                let row = &mut image.pixels[dst..dst + old.width as usize];
+                if !b.doc.marks().is_empty() {
+                    let base = self
+                        .underlay
+                        .as_ref()
+                        .filter(|l| l.committed == Some(position) && l.area == area)
+                        .ok_or(INCOMPLETE)?;
+                    row.copy_from_slice(&base.image.pixels[dst..dst + old.width as usize]);
+                } else {
+                    let src = (y * self.bounds.width + old.x) as usize;
+                    let raw = &self.source.data()[src..src + old.width as usize];
+                    for (d, c) in row.iter_mut().zip(raw) {
+                        *d = *c | 0xff00_0000;
+                    }
+                }
+            }
+            return Ok(image);
+        }
+        if b.doc.marks().is_empty() {
+            self.underlay = None;
+            return self.crop(area);
+        }
         let matches = |l: &Layer| l.area == area && l.committed == Some(position);
         if self.layer.as_ref().is_some_and(matches) {
             self.underlay = self.layer.take();
@@ -244,6 +316,7 @@ impl Frame {
                 area,
                 revision: b.revision,
                 committed: Some(position),
+                stroke: None,
                 image,
             });
         }
@@ -285,39 +358,86 @@ impl Frame {
         ))
     }
 
-    unsafe fn render(&mut self, s: &Scene<'_>) -> Result<(), String> {
+    unsafe fn render(&mut self, s: &Scene<'_>) -> Result<Vec<Area>, String> {
         let area = s.current_crop();
+        if area.is_some_and(|r| r.intersection(self.bounds) != Some(r)) {
+            return Err("预览区域超出屏幕。".into());
+        }
         self.compose(&s.board, area)?;
         GdiFlush();
         let width = self.bounds.width;
         let source = self.source.data();
         let stage = self.back.data_mut();
-        stage.copy_from_slice(self.shade.data());
-        if let Some((rect, pixels)) = s.playing_frame() {
-            put_image(stage, width, rect, pixels);
-        } else if let Some(layer) = &self.layer {
-            put_image(stage, width, layer.area, &layer.image.pixels);
-        } else if let Some(r) = area {
-            if r.intersection(self.bounds) != Some(r) {
-                return Err("预览区域超出屏幕。".into());
-            }
-            for y in r.y..r.bottom() {
-                let start = (y * width + r.x) as usize;
-                let range = start..start + r.width as usize;
-                stage[range.clone()].copy_from_slice(&source[range]);
+        let preview = &mut self.preview;
+        let revision = self.layer.as_ref().map(|l| l.revision);
+        let stroke = self.layer.as_ref().and_then(|l| l.stroke);
+        let playing = s.playing_frame();
+        let flattened = playing.or_else(|| {
+            self.layer
+                .as_ref()
+                .map(|l| (l.area, l.image.pixels.as_slice()))
+        });
+        let mut changed = if let Some(ui) = preview.ui.take() {
+            ui
+        } else {
+            let mut all = Damage::new(self.bounds);
+            all.add(self.bounds);
+            all
+        };
+        changed.difference(preview.area, area);
+        changed.difference(area, preview.area);
+        if playing.is_some()
+            || preview.playing
+            || revision != preview.revision
+            || (revision.is_some() && area != preview.area)
+        {
+            if let Some(((_, old), (_, new))) =
+                preview.stroke.zip(stroke).filter(|((a, _), (b, _))| {
+                    a == b && preview.area == area && !preview.playing && playing.is_none()
+                })
+            {
+                changed.add(old);
+                changed.add(new);
+            } else if let Some(a) = area {
+                changed.add(a);
             }
         }
+        preview.stroke = stroke;
+        preview.area = area;
+        preview.playing = playing.is_some();
+        preview.revision = revision;
+        // Rebuild just the previous UI footprint and any changed parts of the
+        // selection. Flat ink is always restored after redaction, before glass.
+        for r in changed.regions() {
+            let visible = area.and_then(|a| a.intersection(r));
+            if visible != Some(r) {
+                restore(stage, width, self.shade.data(), self.bounds, r);
+            }
+            if let Some(v) = visible {
+                let (extent, pixels) = flattened.unwrap_or((self.bounds, source));
+                restore(stage, width, pixels, extent, v);
+            }
+        }
+        preview.lenses.begin();
         let mut palette = Palette::new(stage, width, self.bounds.height);
+        palette.lenses = Some(&mut preview.lenses);
         s.draw(&mut palette, |p| {
             visible_pixel(source, self.bounds, self.layer.as_ref(), p)
         });
-        let labels = palette.labels;
+        let Palette {
+            labels, mut damage, ..
+        } = palette;
         let dc = self.back.dc;
         SetBkMode(dc, TRANSPARENT as i32);
         for label in labels {
+            damage.add(label.area);
             draw_label(dc, label, &s.options.lang);
         }
-        Ok(())
+        for r in damage.regions() {
+            changed.add(r);
+        }
+        preview.ui = Some(damage);
+        Ok(changed.regions())
     }
 
     pub unsafe fn first_frame(&mut self, hwnd: HWND, s: &Scene<'_>) -> Result<(), String> {
@@ -343,7 +463,13 @@ impl Frame {
             return Err("无法显示截图。".into());
         }
         ValidateRect(hwnd, null_mut());
+        self.preview.lenses.pending = gpu::Device::prepare();
         Ok(())
+    }
+
+    pub unsafe fn invalidate(&mut self, hwnd: HWND) {
+        self.preview.scheduled = true;
+        InvalidateRect(hwnd, null_mut(), 0);
     }
 
     pub unsafe fn paint(&mut self, hwnd: HWND, s: &Scene<'_>) -> Result<(), String> {
@@ -352,27 +478,84 @@ impl Frame {
         if dc.is_null() {
             return Err("无法显示截图。".into());
         }
-        let r = ps.rcPaint;
-        let result = self.render(s).and_then(|_| {
-            if BitBlt(
-                dc,
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-                self.back.dc,
-                r.left,
-                r.top,
-                SRCCOPY,
-            ) == 0
-            {
-                Err("截图预览绘制失败。".into())
-            } else {
+        // An exposure without a state change needs only the retained image.
+        if !std::mem::take(&mut self.preview.scheduled) {
+            let r = ps.rcPaint;
+            let ok = r.right <= r.left
+                || r.bottom <= r.top
+                || BitBlt(
+                    dc,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
+                    self.back.dc,
+                    r.left,
+                    r.top,
+                    SRCCOPY,
+                ) != 0;
+            EndPaint(hwnd, &ps);
+            return if ok {
                 Ok(())
+            } else {
+                Err("截图预览绘制失败。".into())
+            };
+        }
+        let had_device = self.preview.lenses.device.is_some();
+        let result = self.render(s).and_then(|mut changed| {
+            if let Some(device) = self.preview.lenses.device.as_mut() {
+                GdiFlush();
+                let area = self.preview.area;
+                let masked = self.preview.revision.is_some() || self.preview.playing;
+                let view = gpu::Preview {
+                    bounds: self.bounds,
+                    bare: area.filter(|_| !masked),
+                    flattened: area.filter(|_| masked),
+                    source: &self.source,
+                    shade: &self.shade,
+                    back: &self.back,
+                    changed: &changed,
+                    ui: &self.preview.ui.as_ref().unwrap().regions(),
+                };
+                if device.present(hwnd, view).is_ok() {
+                    return Ok(());
+                }
+                self.preview.lenses.device = None;
+                changed = vec![self.bounds];
+            } else if had_device {
+                // A lost device during the lens pass invalidates the
+                // previously presented surface, not just the panel.
+                changed = vec![self.bounds];
             }
+            for r in changed {
+                if BitBlt(
+                    dc,
+                    r.x,
+                    r.y,
+                    r.width,
+                    r.height,
+                    self.back.dc,
+                    r.x,
+                    r.y,
+                    SRCCOPY,
+                ) == 0
+                {
+                    return Err("截图预览绘制失败。".into());
+                }
+            }
+            Ok(())
         });
         EndPaint(hwnd, &ps);
         result
+    }
+}
+
+fn restore(destination: &mut [u32], width: i32, pixels: &[u32], extent: Area, r: Area) {
+    for y in r.y..r.bottom() {
+        let to = (y * width + r.x) as usize;
+        let from = ((y - extent.y) * extent.width + r.x - extent.x) as usize;
+        destination[to..to + r.width as usize]
+            .copy_from_slice(&pixels[from..from + r.width as usize]);
     }
 }
 
@@ -456,4 +639,6 @@ unsafe fn draw_label(dc: HDC, label: Label, language: &str) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
+#[cfg(test)]
+mod tests_perf;

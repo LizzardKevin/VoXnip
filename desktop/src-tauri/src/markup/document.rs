@@ -11,7 +11,7 @@ enum Edit {
     Insert(usize, Mark),
     Remove(usize),
     Replace(usize, Mark),
-    InkConversion(usize, Vec<Mark>),
+    ReplaceTail(usize, Vec<Mark>),
     Clear,
     Restore(Vec<Mark>),
 }
@@ -30,9 +30,9 @@ impl Edit {
             }
             Self::Remove(i) => Self::Insert(i, marks.remove(i)),
             Self::Replace(i, m) => Self::Replace(i, std::mem::replace(&mut marks[i], m)),
-            Self::InkConversion(first, replacement) => {
+            Self::ReplaceTail(first, replacement) => {
                 let original = marks.splice(first.., replacement).collect();
-                Self::InkConversion(first, original)
+                Self::ReplaceTail(first, original)
             }
             Self::Clear => Self::Restore(std::mem::take(marks)),
             Self::Restore(v) => {
@@ -72,7 +72,59 @@ pub struct Doc {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct HistoryPoint(u64, usize);
 
+// The editable snapshot contains the current crop only. In particular it cannot
+// recover deleted marks, previous captions, microphone buffers or stale briefs.
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Snapshot {
+    origin: Point,
+    marks: Vec<Mark>,
+    caption: String,
+    brief: Option<String>,
+}
+
 impl Doc {
+    pub(crate) fn snapshot(&self) -> Option<Vec<u8>> {
+        let crop = self.crop?;
+        let mut marks = self.marks.clone();
+        marks.retain(|mark| mark.bounds().intersect(crop).is_some());
+        for mark in &mut marks {
+            mark.translate(-crop.x, -crop.y);
+        }
+        serde_json::to_vec(&Snapshot {
+            origin: Point {
+                x: self.origin.x - crop.x,
+                y: self.origin.y - crop.y,
+            },
+            marks,
+            caption: self.caption.text.clone(),
+            brief: self
+                .brief
+                .as_ref()
+                .filter(|brief| brief.source == self.raw_notes())
+                .map(|brief| brief.text.clone()),
+        })
+        .ok()
+    }
+
+    pub(crate) fn restore(bytes: &[u8], crop: Rect) -> Option<Self> {
+        let saved: Snapshot = serde_json::from_slice(bytes).ok()?;
+        let mut doc = Self {
+            crop: Some(crop),
+            origin: saved.origin,
+            marks: saved.marks,
+            caption: Caption {
+                text: saved.caption,
+                audio: None,
+            },
+            ..Self::default()
+        };
+        doc.brief = saved.brief.map(|text| Brief {
+            source: doc.raw_notes(),
+            text,
+        });
+        Some(doc)
+    }
+
     pub fn crop(&self) -> Option<Rect> {
         self.crop
     }
@@ -113,7 +165,7 @@ impl Doc {
                 Edit::Crop(Some(r)) => shift(r),
                 Edit::Crop(None) => {}
                 Edit::Insert(_, m) | Edit::Replace(_, m) => m.translate(dx, dy),
-                Edit::Restore(marks) | Edit::InkConversion(_, marks) => {
+                Edit::Restore(marks) | Edit::ReplaceTail(_, marks) => {
                     for m in marks {
                         m.translate(dx, dy);
                     }
@@ -183,6 +235,15 @@ impl Doc {
         m.sync_ends();
         m.valid() && self.edit(Edit::Insert(self.marks.len(), m))
     }
+    /// One user confirmation produces a single reversible edit.
+    pub fn add_batch(&mut self, mut marks: Vec<Mark>) -> bool {
+        for mark in &mut marks {
+            mark.sync_ends();
+        }
+        !marks.is_empty()
+            && marks.iter().all(Mark::valid)
+            && self.edit(Edit::ReplaceTail(self.marks.len(), marks))
+    }
     /// Only the uninterrupted run of pen strokes seen by the recognizer can
     /// change. One undo restores all original samples, even across pinning.
     pub fn convert_ink(&mut self, point: HistoryPoint, first: usize, mut text: Mark) -> bool {
@@ -207,7 +268,7 @@ impl Doc {
         }
         text.at_ms = source.at_ms;
         text.set_color(source.style.color);
-        self.edit(Edit::InkConversion(first, vec![text]))
+        self.edit(Edit::ReplaceTail(first, vec![text]))
     }
 
     pub fn replace(&mut self, index: usize, mut m: Mark) -> bool {

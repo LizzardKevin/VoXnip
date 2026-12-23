@@ -3,6 +3,7 @@ import { I, useHub } from '../../prototype/settings'
 import { Pens, Reorder, ToolGlyph } from '../../prototype/customize'
 import { Field, Row, Section, Select } from './controls'
 import { useMatches } from './search'
+import { QuickTools } from './quick-tools'
 
 const tools = {
   move: ['MousePointer2', '选择'],
@@ -146,6 +147,7 @@ export function Annotation() {
         >
           <Reorder value={values.order} change={(v) => set('order', v)} renderChoice={(id) => <DefaultTool id={id} />} />
         </Row>
+        <QuickTools tools={tools} variants={variants} />
         <Field name="tips" title="显示工具名称与快捷键" icon="Info" />
         <Field name="motion" title="界面动效" icon="Waves" />
       </Section>

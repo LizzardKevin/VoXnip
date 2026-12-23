@@ -18,20 +18,17 @@ use std::{
 
 pub(super) enum ResultView {
     Text(plugins::image::Recognition),
+    Processed(plugins::image::Outcome),
     Files(Bundle),
 }
 
 pub(super) struct Job {
     result: Receiver<Result<ResultView, String>>,
     cancelled: Arc<AtomicBool>,
-    reader: Option<Kind>,
 }
 impl Drop for Job {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
-        if let Some(kind) = self.reader {
-            plugins::stop(kind);
-        }
     }
 }
 impl Job {
@@ -47,11 +44,7 @@ impl Job {
                 let _ = tx.send(work(&signal));
             })
             .map_err(|e| e.to_string())?;
-        Ok(Self {
-            result,
-            cancelled,
-            reader: None,
-        })
+        Ok(Self { result, cancelled })
     }
     pub fn export(
         movie: Replay,
@@ -83,17 +76,25 @@ impl Job {
         })
     }
 
-    pub fn read(kind: Kind, image: Rendered) -> Result<Self, String> {
-        let mut job = Self::start(move |cancel| {
+    pub fn read(kind: Kind, image: Rendered, dictionary: Vec<String>) -> Result<Self, String> {
+        Self::start(move |cancel| {
             let png = image.png()?;
             if cancel.load(Ordering::Acquire) {
                 return Err("cancelled".into());
             }
-            let text = plugins::image::recognize(kind, &png)?;
+            if matches!(kind, Kind::Translate | Kind::Redact | Kind::Selection) {
+                return plugins::image::process(
+                    kind,
+                    &png,
+                    [image.width, image.height],
+                    cancel,
+                    &dictionary,
+                )
+                .map(ResultView::Processed);
+            }
+            let text = plugins::image::recognize(kind, &png, Some(cancel))?;
             Ok(ResultView::Text(text))
-        })?;
-        job.reader = Some(kind);
-        Ok(job)
+        })
     }
     pub fn poll(&self) -> Option<Result<ResultView, String>> {
         match self.result.try_recv() {
@@ -244,6 +245,7 @@ pub(super) fn scroll(
         h: image.height,
     });
     let result = Rendered(image);
+    let mut encoded = None;
     // A message-only clipboard owner cannot be captured or steal focus.
     unsafe {
         let hwnd = CreateWindowExW(
@@ -265,11 +267,21 @@ pub(super) fn scroll(
                 .editor
                 .auto_save
                 .then(|| Path::new(&options.editor.folder));
-            let _ = result.finish(hwnd, Some(sequence), dir);
+            encoded = result
+                .finish(hwnd, Some(sequence), dir)
+                .ok()
+                .map(|receipt| receipt.png)
+                .filter(|png| !png.is_empty());
             DestroyWindow(hwnd);
         }
     }
     // The complete image stays available even if another app copied meanwhile.
+    crate::history::remember(
+        options,
+        &result,
+        Some((&result.0, &doc)),
+        encoded.as_deref(),
+    );
     pin::open(
         pin::Pin {
             original: result.0,

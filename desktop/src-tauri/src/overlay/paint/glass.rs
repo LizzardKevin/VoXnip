@@ -15,6 +15,13 @@ impl Palette<'_> {
             scale: screen.dpi as f32 / 96.,
             dark,
         };
+        self.damage.add(r);
+        if matches!(finish, Finish::Panel) {
+            if let Some(lenses) = self.lenses.as_mut() {
+                lenses.paint(self.pixels, self.bounds, r, radius, &glass);
+                return;
+            }
+        }
         glass.paint(
             self.pixels,
             self.bounds.width as usize,
@@ -30,6 +37,7 @@ impl Palette<'_> {
         let Some(work) = r.inset(-5).intersection(self.bounds) else {
             return;
         };
+        self.damage.add(work);
         for y in work.y..work.bottom() {
             for x in work.x..work.right() {
                 let d = distance(r, x, y, radius);

@@ -35,9 +35,10 @@ async function mergeFiles(files, words) {
   return [...next]
 }
 
-export function Dictionary() {
-  const { t, values, patchVoice } = useHub()
-  const words = values.voice.dictionary
+export function Dictionary({ project = false }) {
+  const { t, values, patchVoice, set } = useHub()
+  const words = project ? values.projectTerms || [] : values.voice.dictionary
+  const replaceWords = dictionary => project ? set('projectTerms', dictionary) : patchVoice({ dictionary })
   const file = useRef(null)
   const [busy, wait] = useState(false)
   const [over, drag] = useState(false)
@@ -59,7 +60,7 @@ export function Dictionary() {
     wait(true)
     fail('')
     try {
-      patchVoice({ dictionary: await mergeFiles(files, words) })
+      replaceWords(await mergeFiles(files, words))
     } catch (e) {
       fail(e instanceof TypeError || e instanceof DOMException ? invalid : e.message)
     } finally {
@@ -141,7 +142,7 @@ export function Dictionary() {
               aria-label={t('移除') + ' ' + word}
               onClick={() => {
                 fail('')
-                patchVoice({ dictionary: words.filter((w) => w !== word) })
+                replaceWords(words.filter((w) => w !== word))
               }}
             >
               {word}

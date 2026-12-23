@@ -91,7 +91,7 @@ impl Scene<'_> {
         let Some(text) = mark.text.strip_prefix(&prior) else {
             return Ok(());
         };
-        let mut data = json!({"text":text});
+        let mut data = json!({"text":text,"terms":crate::compact::matching_terms(text,&self.options.editor.voice.dictionary)});
         match task {
             Task::Shorten => data["longForm"] = json!(crate::compact::long_form(text)),
             Task::Fit => {
@@ -115,21 +115,6 @@ impl Scene<'_> {
                     .max(1));
             }
             Task::Translate => data["language"] = json!(settings.language),
-            Task::Correct => {
-                let terms: Vec<_> = self
-                    .options
-                    .editor
-                    .voice
-                    .dictionary
-                    .iter()
-                    .filter(|term| {
-                        term.split(['=', '|'])
-                            .any(|s| !s.is_empty() && text.contains(s))
-                    })
-                    .take(64)
-                    .collect();
-                data["terms"] = json!(terms);
-            }
             _ => {}
         }
         let target = if self.board.editing_caption() {

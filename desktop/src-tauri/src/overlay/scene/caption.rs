@@ -5,6 +5,9 @@ use crate::{dialogs, markup::Style, voice};
 
 impl Scene<'_> {
     pub fn text_for_copy(&self) -> String {
+        if let Some(processing::Preview::Translation { text, .. }) = &self.processing {
+            return text.clone();
+        }
         if let Some(selected) = self.selected_text() {
             return selected.to_owned();
         }

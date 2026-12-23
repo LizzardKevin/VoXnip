@@ -1,6 +1,6 @@
 [package]
 name = "voxnip"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -8,6 +8,7 @@ description = "VoXnip desktop screen capture for Windows"
 default-run = "voxnip"
 
 [build-dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Direct3D_Fxc"] }
 flate2 = "1"
 tauri-build = { version = "2", features = [] }
 resvg = { version = "0.45", default-features = false }
@@ -22,6 +23,7 @@ flate2 = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 windows = { version = "0.62", features = [
+    "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Dxgi_Common",
     "System", "UI_Composition_Desktop", "Win32_System_WinRT_Composition", "Win32_Graphics_Dwm",
     "Graphics_Effects", "Win32_Graphics_Direct2D_Common", "Win32_System_WinRT_Graphics_Direct2D",
     "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
@@ -44,7 +46,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
     "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
-    "Win32_Storage_Packaging_Appx",
+    "Win32_Storage_Packaging_Appx", "Win32_Security_Cryptography",
     "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_Security",
     "Win32_Graphics_Dwm", "Win32_System_RemoteDesktop", "Win32_UI_Controls_Dialogs",
     "Win32_UI_Input_Ime", "Win32_UI_Accessibility"

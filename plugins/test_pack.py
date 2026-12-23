@@ -17,11 +17,10 @@ import pack
 
 ROOT = Path(__file__).resolve().parent
 OFFICIAL = {
-    "handwriting": ("handwriting", "strokes/1", "ink.strokes"),
-    "ocr": ("ocr", "selection-png/2", "selection.image"),
-    "qr": ("qr", "selection-png/1", "selection.image"),
-    "scroll": ("scroll", "scroll-png/1", "screen.region"),
-    "pinplus": ("pinPlus", "pin-window/1", "pin.window"),
+    "recognition": ("recognition", "recognition/1", "selection.image", "ink.strokes"),
+    "translate": ("translate", "selection-action/1", "selection.image", "agent.translate"),
+    "redact": ("redact", "selection-action/1", "selection.image"),
+    "stitch": ("stitch", "images-png/1", "history.images"),
     "qwen": ("compact", "agent-text/3", "annotation.text", "selection.image"),
 }
 

@@ -111,7 +111,7 @@ async function test() {
               case 'check_updates':
                 window.updateCalls = (window.updateCalls || 0) + 1
                 if (window.updateError) throw window.updateError
-                return {state:window.updateState || 'unpublished',version:'0.1.0'}
+                return {state:window.updateState || 'unpublished',version:'0.1.1'}
               case 'preferences':
                 return {
                   settings,
@@ -119,7 +119,7 @@ async function test() {
                   defaultShortcut: settings.shortcut,
                   systemLanguage: 'en',
                   startup: 'off',
-                  version: '0.1.0',
+                  version: '0.1.1',
                   defaultFolder: 'D:\\Pictures\\VoXnip',
                   elevated: new URL(location.href).searchParams.has('elevated'),
                 }
@@ -259,7 +259,7 @@ async function test() {
     await page.keyboard.press('Escape')
     await tour.waitFor({ state: 'detached' })
     assert.equal(await page.evaluate(() => window.calls.includes('close')), false)
-    assert.equal(await page.locator('.version').textContent(), 'VoXnip · 0.1.0')
+    assert.equal(await page.locator('.version').textContent(), 'VoXnip · 0.1.1')
     assert.equal((await saved()).autoUpdate, false)
     assert.equal(await page.evaluate(()=> window.updateCalls || 0),0)
     const autoUpdate = page.getByRole('switch',{name:'Automatic updates'})
@@ -405,6 +405,13 @@ async function test() {
     }
     await page.getByRole('button', { name: 'Light', exact: true }).click()
     const previewPlugin = (kind, overrides = {}) => {
+      // The 0.1.0 OCR provider remains installable alongside the combined reader.
+      if (kind === 'ocr') {
+        const bundle = previewPlugin('recognition')
+        return { ...bundle, id: 'org.voxnip.ocr', name: { zh: '图片文字识别', en: 'Text recognition' },
+          capability: 'ocr', version: '0.1.0', protocol: 'selection-png/2', access: ['selection.image'],
+          settings: bundle.settings.slice(0, 1), settingsValues: { language: 'auto' }, ...overrides }
+      }
       const { id, name, capability, version, publisher, access, format, protocol, settings } = require(
         '../plugins/' + kind + '/plugin.json'
       )
@@ -603,7 +610,7 @@ async function test() {
     await nav(5)
     await showFile(null)
     assert.equal(await pluginDialog.count(), 0)
-    for (const kind of ['qr', 'scroll', 'pinplus']) {
+    for (const kind of ['recognition', 'translate', 'redact', 'stitch']) {
       const plugin = previewPlugin(kind)
       await showFile(plugin)
       assert.match(await pluginDialog.innerText(), /官方插件 · 签名已验证/)
@@ -613,12 +620,12 @@ async function test() {
       await control(plugin.id, 'settings').click()
       const field = plugin.settings[0]
       if (field.type === 'toggle') {
-        await pluginDialog.getByRole('switch').click()
+        await pluginDialog.getByRole('switch').first().click()
       } else {
-        await pluginDialog.locator('select').selectOption(field.options[0].value)
+        await pluginDialog.locator('select').first().selectOption(field.options[1].value)
       }
       const value = await page.evaluate((id) => window.plugins.find((p) => p.id === id).settingsValues, plugin.id)
-      assert.equal(value[field.key], field.type === 'toggle' ? true : field.options[0].value)
+      assert.equal(value[field.key], field.type === 'toggle' ? !field.default : field.options[1].value)
       await dialogAction('done')
       await removePlugin(plugin.id)
       assert.equal(await control(plugin.id, 'settings').count(), 0)
@@ -697,8 +704,8 @@ async function test() {
     await page.evaluate(() => {
       window.pluginError = null
     })
-    const ink = previewPlugin('handwriting')
-    await showFile({ ...ink, id: 'legacy:handwriting', format: 1, settings: [], signed: false })
+    const ink = previewPlugin('recognition')
+    await showFile({ ...ink, id: 'legacy:handwriting', capability: 'handwriting', access: ['ink.strokes'], protocol: 'strokes/1', format: 1, settings: [], signed: false })
     assert.match(await pluginDialog.innerText(), /旧版文件已核验/)
     assert.doesNotMatch(await pluginDialog.innerText(), /签名已验证|来源未验证/)
     await dialogAction('preview')
@@ -712,7 +719,7 @@ async function test() {
     assert.equal(await inkMode.inputValue(), 'prompt')
     for (const mode of ['auto', 'off', 'prompt']) {
       await inkMode.selectOption(mode)
-      await pluginDialog.locator('option[value="' + mode + '"]:checked').waitFor({ state: 'attached' })
+      await inkMode.locator('option[value="' + mode + '"]:checked').waitFor({ state: 'attached' })
       assert.equal(await inkMode.inputValue(), mode)
       assert.equal((await saved()).editor.hints, false)
     }
@@ -738,6 +745,33 @@ async function test() {
     await page.locator('.orderstrip .handle').first().press('ArrowRight')
     assert.equal((await saved()).editor.order[1], 'move')
     await checkToolOrder(page)
+    await nav(2)
+    const auto = page.getByRole('switch',{name:'常驻智能吸附'})
+    await auto.click()
+    assert.equal((await saved()).editor.autoSnap,true)
+    await nav(3)
+    const first = page.getByLabel('框选后首选工具',{exact:true})
+    await first.selectOption('pen:text')
+    assert.deepEqual((await saved()).editor.startTool,{tool:'pen',variant:'text'})
+    await click('[data-edit-ring]')
+    const slots = page.locator('.ring-cell')
+    assert.equal(await slots.count(),8)
+    assert.ok(await slots.first().locator('svg').count())
+    await slots.nth(2).click()
+    await page.locator('.ring-options select').first().selectOption('color')
+    await page.locator('.ring-color input').fill('#315fac')
+    await slots.nth(4).click()
+    await page.locator('.ring-options select').last().selectOption('arrow:polyline')
+    assert.deepEqual((await saved()).editor.ring[2],{kind:'color',color:'#315fac'})
+    assert.deepEqual((await saved()).editor.ring[4],{kind:'tool',choice:{tool:'arrow',variant:'polyline'}})
+    await page.keyboard.press('Escape')
+    await page.locator('.ring-editor').waitFor({state:'detached'})
+    assert.equal(await page.locator('.hub-palette button').count()>=6,true)
+    await first.selectOption('move')
+    await nav(2)
+    await auto.click()
+    await nav(3)
+    console.log('通过默认工具、常驻吸附、中键混排和原有色板共存')
     const pen = page.locator('[data-item="pen"] select')
     assert.equal(await page.locator('.orderstrip select').count(), 3)
     await pen.click()
@@ -952,7 +986,7 @@ async function test() {
     await search.fill('  字号   默认 ')
     assert.equal(await page.locator('.hub-row:visible').count(), 1)
     await search.fill('马赛克')
-    assert.equal(await page.locator('.hub-row:visible select').count(), 1)
+    assert.deepEqual((await page.locator('.hub-row:visible select').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')))).sort(),['框选后首选工具','默认遮挡方式'].sort())
     await search.fill('Compact')
     assert.equal(await page.getByRole('switch',{name:/Compact/}).count(),0)
     await nav(5)

@@ -26,6 +26,7 @@ pub(super) struct Probe {
     send: SyncSender<Request>,
     receive: Receiver<(Request, Vec<Area>)>,
     pending: bool,
+    deferred: bool,
     last: Option<(Request, Vec<Area>)>,
     sent: Option<Instant>,
 }
@@ -52,9 +53,14 @@ impl Probe {
             send,
             receive,
             pending: false,
+            deferred: false,
             last: None,
             sent: None,
         })
+    }
+
+    pub(super) fn refining(&self) -> bool {
+        self.pending || self.deferred
     }
 
     pub(super) fn at(
@@ -74,12 +80,13 @@ impl Probe {
         }
         // At most one outstanding lookup. During motion skip intermediate
         // coordinates, then refine the final point on the next hover tick.
-        if !self.pending
-            && self.last.as_ref().is_none_or(|(q, _)| *q != request)
+        self.deferred = !self.pending && self.last.as_ref().is_none_or(|(q, _)| *q != request);
+        if self.deferred
             && self
                 .sent
                 .is_none_or(|t| t.elapsed() >= Duration::from_millis(50))
         {
+            self.deferred = false;
             self.pending = self.send.try_send(request).is_ok();
             self.sent = Some(Instant::now());
         }
@@ -199,6 +206,7 @@ mod tests {
             send,
             receive,
             pending: false,
+            deferred: false,
             last: None,
             sent: None,
         };

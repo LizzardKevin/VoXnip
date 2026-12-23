@@ -44,11 +44,20 @@ fn packaged_providers() {
     let cat = Catalog::new(
         fixture.catalog().root,
         Some(("voxnip-release-1", &public_key)),
-        "0.1.0",
+        env!("CARGO_PKG_VERSION"),
     )
     .unwrap();
-    for cap in ["handwriting", "ocr", "qr", "scroll", "pinPlus", "compact"] {
-        let file = dir.join(format!("{cap}.vxplugin"));
+    for (cap, name) in [
+        ("recognition", "Recognition"),
+        ("translate", "Translate"),
+        ("redact", "Redact"),
+        ("stitch", "Stitch"),
+        ("compact", "Agent-llama3"),
+    ] {
+        let file = dir.join(format!(
+            "VoXnip-{name}-{}-windows-x64.vxplugin",
+            env!("CARGO_PKG_VERSION")
+        ));
         let digest = hash(&fs::read(&file).unwrap());
 
         let preview = cat.inspect(&file, None).unwrap();
@@ -1064,4 +1073,46 @@ fn two_offline_readers_switch_update_and_rollback_in_one_host() {
     host.uninstall(&next.id).unwrap();
     host.uninstall(&first.id).unwrap();
     assert!(catalog().list().unwrap().is_empty());
+}
+
+#[test]
+fn action_packages_require_exact_inputs_and_cannot_impersonate_an_agent() {
+    let f = Fixture::new();
+    let host = f.catalog();
+    for (cap, protocol, access) in [
+        (
+            "recognition",
+            "recognition/1",
+            json!(["selection.image", "ink.strokes"]),
+        ),
+        (
+            "translate",
+            "selection-action/1",
+            json!(["selection.image", "agent.translate"]),
+        ),
+        ("redact", "selection-action/1", json!(["selection.image"])),
+        (
+            "selection",
+            "selection-action/1",
+            json!(["selection.image"]),
+        ),
+        ("stitch", "images-png/1", json!(["history.images"])),
+    ] {
+        let mut m = configurable("1.0.0");
+        m["capability"] = json!(cap);
+        m["protocol"] = json!(protocol);
+        m["access"] = access;
+        let inspect = |m| host.inspect(&f.write(&zip(&entries(m))), None);
+        let accepted = inspect(m.clone()).unwrap();
+        assert!(!accepted.info.official_agent());
+        for (key, value) in [
+            ("protocol", json!("agent-text/3")),
+            ("access", json!(["annotation.text"])),
+            ("format", json!(1)),
+        ] {
+            let mut invalid = m.clone();
+            invalid[key] = value;
+            assert!(inspect(invalid).is_err(), "{cap} {key}");
+        }
+    }
 }

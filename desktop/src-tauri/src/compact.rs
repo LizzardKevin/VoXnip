@@ -66,6 +66,28 @@ pub fn permitted() -> bool {
     runtime_terms::accepted()
 }
 
+pub fn matching_terms<'a>(source: &str, terms: &'a [String]) -> Vec<&'a str> {
+    let source = source.to_lowercase();
+    let mut seen = std::collections::HashSet::new();
+    terms
+        .iter()
+        .filter(|line| {
+            let forms: Vec<_> = line
+                .split(['=', '|'])
+                .map(|s| s.trim().to_lowercase())
+                .collect();
+            if forms.iter().any(|form| seen.contains(form)) {
+                return false;
+            }
+            let relevant = forms.iter().any(|s| !s.is_empty() && source.contains(s));
+            seen.extend(forms);
+            relevant
+        })
+        .take(64)
+        .map(String::as_str)
+        .collect()
+}
+
 pub fn installed() -> bool {
     plugins::agent().is_some()
         && permitted()
@@ -205,6 +227,18 @@ fn checked<'a>(source: &str, edited: &'a Value) -> Result<&'a str, String> {
 }
 
 impl Request {
+    /// Called on the capture job thread. The overlay owns cancellation.
+    pub fn run_blocking(&self, cancel: &AtomicBool) -> Result<String, String> {
+        let id = format!(
+            "r{}-{}",
+            NEXT.fetch_add(1, Ordering::Relaxed),
+            self.revision
+        );
+        let data = json!({"op":self.task,"requestId":id,"target":self.target,"input":self.input});
+        let reply = engine::run(data, false, cancel)?;
+        self.validate(&id, &reply)
+    }
+
     pub async fn run(&self) -> Result<String, String> {
         let id = format!(
             "r{}-{}",
@@ -262,6 +296,15 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glossary_priority_is_per_capture() {
+        let terms = ["VoXnip=截语", "项目名=截语", "按钮", "unrelated"].map(str::to_owned);
+        assert_eq!(
+            matching_terms("截语的按钮", &terms),
+            ["VoXnip=截语", "按钮"]
+        );
+        assert!(matching_terms("无关", &terms).is_empty());
+    }
     #[test]
     fn compact_distinguishes_short_annotations_and_long_passages() {
         assert!(!long_form("嗯，按钮右移 10px。"));

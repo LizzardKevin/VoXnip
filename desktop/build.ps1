@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
 $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
-$components = [ordered]@{handwriting='Handwriting';ocr='OCR';qr='QR';scroll='Scroll';pinplus='PinPlus';qwen='Agent-llama3'}
+$components = [ordered]@{recognition='Recognition';translate='Translate';redact='Redact';stitch='Stitch';qwen='Agent-llama3'}
 $keyFile = Join-Path $env:LOCALAPPDATA 'VoXnip/Signing/voxnip-release-1.dpapi'
 Push-Location $root
 try {

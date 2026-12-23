@@ -15,6 +15,7 @@ pub(super) struct Detector {
     desktop: Area,
     mode: Snap,
     windows: Vec<Window>,
+    refining: bool,
     probe: LazyCell<Option<probe::Probe>>,
 }
 
@@ -37,11 +38,17 @@ impl Detector {
             desktop,
             mode,
             windows,
+            refining: false,
             probe: LazyCell::new(probe::Probe::start),
         }
     }
 
+    pub(super) fn refining(&self) -> bool {
+        self.refining
+    }
+
     pub(super) fn candidates(&mut self, point: Point) -> Vec<Area> {
+        self.refining = false;
         let screen = self.desktop;
         if !(0..screen.width).contains(&point.0) || !(0..screen.height).contains(&point.1) {
             return Vec::new();
@@ -59,6 +66,7 @@ impl Detector {
                     unsafe { children(window.hwnd, p, client, &mut hits) };
                     if let Some(probe) = LazyCell::force_mut(&mut self.probe) {
                         hits.extend(probe.at(window.hwnd, p, client));
+                        self.refining = probe.refining();
                     }
                 }
             }

@@ -82,8 +82,63 @@ pub enum Handwriting {
     Auto,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolChoice {
+    pub tool: ToolId,
+    #[serde(default)]
+    pub variant: Option<Variant>,
+}
+
+impl ToolChoice {
+    fn valid(self) -> bool {
+        self.variant
+            .is_none_or(|v| self.tool.variants().contains(&v))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum RingSlot {
+    Tool { choice: ToolChoice },
+    Swatch { index: usize },
+    Color { color: String },
+    Picker,
+    Palette,
+    Empty,
+}
+
+impl RingSlot {
+    pub fn color(&self, palette: &[u32; 6]) -> Option<u32> {
+        match self {
+            Self::Color { color } => color_code(color),
+            Self::Swatch { index } => palette.get(*index).copied(),
+            _ => None,
+        }
+    }
+}
+
+fn default_ring() -> [RingSlot; 8] {
+    #[derive(Deserialize)]
+    struct Defaults {
+        ring: [RingSlot; 8],
+    }
+    serde_json::from_str::<Defaults>(include_str!("../../../editor.json"))
+        .unwrap()
+        .ring
+}
+
 fn enabled() -> bool {
     true
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum History {
+    Off,
+    #[default]
+    Final,
+    Editable,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -104,6 +159,14 @@ pub struct Editor {
     #[serde(default)]
     pub include_audio: bool,
     pub snap: Snap,
+    #[serde(default)]
+    pub auto_snap: bool,
+    #[serde(default)]
+    pub project_terms: Vec<String>,
+    #[serde(default)]
+    pub start_tool: Option<ToolChoice>,
+    #[serde(default = "default_ring")]
+    pub ring: [RingSlot; 8],
     pub magnifier: bool,
     pub coordinate: bool,
     pub order: [ToolId; 10],
@@ -139,6 +202,8 @@ pub struct Editor {
     pub pin_close: bool,
     pub pin_alpha: u8,
     pub folder: String,
+    #[serde(default)]
+    pub history: History,
     pub auto_save: bool,
     pub auto_paste: bool,
 }
@@ -166,7 +231,21 @@ impl Editor {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !self.voice.validate() {
+        if self.start_tool.is_some_and(|c| !c.valid())
+            || self.ring.iter().any(|s| match s {
+                RingSlot::Tool { choice } => !choice.valid(),
+                RingSlot::Swatch { index } => *index >= 6,
+                RingSlot::Color { color } => color_code(color).is_none(),
+                _ => false,
+            })
+        {
+            return Err("请检查首选工具和中键轮盘配置。".into());
+        }
+        let project = crate::voice::Preferences {
+            dictionary: self.project_terms.clone(),
+            ..Default::default()
+        };
+        if !self.voice.validate() || !project.validate() {
             return Err("请检查麦克风、语音语言和词典格式。".into());
         }
         let mut keys = Vec::new();

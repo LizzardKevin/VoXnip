@@ -7,6 +7,7 @@ mod config;
 mod dialogs;
 mod glass;
 mod handwriting;
+mod history;
 mod markup;
 mod optics;
 mod output;
@@ -361,6 +362,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let worker_config = config.clone();
     let material = Arc::new(glass::Material::default());
     let capture_material = material.clone();
+    let history = Arc::new(history::Archive::new(base.join("History")));
+    app.manage(history.clone());
     // A rendezvous channel cannot queue captures while a selection is active.
     let (trigger, requests) = sync_channel::<()>(0);
     thread::Builder::new()
@@ -368,6 +371,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .spawn(move || {
             while requests.recv().is_ok() {
                 let mut options = Config::capture_options(&worker_config);
+                options.history = Some(history.clone());
                 options.glass = capture_material.for_capture(options.glass, system::allow_glass());
                 if options.editor.folder.is_empty() {
                     options.editor.folder.clone_from(&picture_dir);
@@ -437,6 +441,18 @@ static CHANNEL: [u8; 27] = if PORTABLE {
 };
 
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--pin-options")
+    {
+        std::process::exit(
+            if pin::panel::run_panel() == std::process::ExitCode::SUCCESS {
+                0
+            } else {
+                1
+            },
+        );
+    }
     voxnip_updater::initialize(
         env!("CARGO_PKG_VERSION"),
         PORTABLE,
@@ -463,6 +479,9 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             preferences,
+            history::history_list,
+            history::history_image,
+            history::history_action,
             updates::check_updates,
             save_settings,
             set_startup,

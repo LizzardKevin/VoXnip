@@ -1,4 +1,4 @@
-"""Build both 0.1.0 portable ZIPs from a reviewed portable build and signed Agent."""
+"""Build both 0.1.1 portable ZIPs from a reviewed portable build and signed Agent."""
 import argparse
 import hashlib
 import subprocess
@@ -9,7 +9,7 @@ from pathlib import Path
 from pack_update import stage
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 STEM = f"VoXnip-{VERSION}-windows-x64-portable"
 APP = "VoXnip/VoXnip.exe"
 GUIDE = "VoXnip/使用说明.txt"

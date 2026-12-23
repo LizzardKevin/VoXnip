@@ -79,13 +79,14 @@ fn unavailable_folder_blocks_only_manual_save_and_preserves_the_image() {
         Err(e) if e == "目录不可用"
     ));
     let png = image.png().unwrap();
-    let copied = deliver(&png, Some(&offline), Some(5), |bytes, expected| {
+    let copied = deliver(png.clone(), Some(&offline), Some(5), |bytes, expected| {
         assert_eq!(expected, 5);
         assert_eq!(bytes, png);
         Ok(Some(6))
     })
     .unwrap();
     assert_eq!(copied.sequence, Some(6));
+    assert_eq!(copied.png, png);
     assert!(copied.delivered.is_none() && copied.copy_error.is_none());
 }
 
@@ -93,7 +94,7 @@ fn unavailable_folder_blocks_only_manual_save_and_preserves_the_image() {
 fn file_receipt_survives_a_busy_or_changed_clipboard() {
     let png = colored().png().unwrap();
     for failure in [None, Some("占用中".to_owned())] {
-        let saved = deliver(&png, Some(&Folder(true)), Some(5), |_, _| {
+        let saved = deliver(png.clone(), Some(&Folder(true)), Some(5), |_, _| {
             failure.clone().map_or(Ok(None), Err)
         })
         .unwrap();
@@ -102,7 +103,7 @@ fn file_receipt_survives_a_busy_or_changed_clipboard() {
         assert!(saved.sequence.is_none());
     }
     assert!(matches!(
-        deliver(&png, None::<&Folder>, Some(5), |_, _| Err("占用中".into())),
+        deliver(png, None::<&Folder>, Some(5), |_, _| Err("占用中".into())),
         Err(e) if e == "占用中"
     ));
 }

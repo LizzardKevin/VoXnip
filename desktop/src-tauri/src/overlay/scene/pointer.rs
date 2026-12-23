@@ -76,6 +76,10 @@ impl Scene<'_> {
         if self.over_panel(p) {
             return Ok(Next::Stay);
         }
+        if self.processing.is_some() {
+            self.toggle_processed(p);
+            return Ok(Next::Stay);
+        }
         if let Some(layer) = self.reading.as_mut() {
             if self.board.crop().is_some_and(|area| area.contains(p)) {
                 layer.click(p, double);
@@ -245,7 +249,7 @@ impl Scene<'_> {
         Ok(Next::Stay)
     }
 
-    fn start_crop(&mut self, p: Point, target: Option<Area>) {
+    pub(super) fn start_crop(&mut self, p: Point, target: Option<Area>) {
         self.start_hits = self.candidates.clone();
         self.drag = Drag::Crop { at: p, target };
         self.board.focus = None;
@@ -263,6 +267,9 @@ impl Scene<'_> {
     }
 
     pub fn right(&mut self, p: Point) -> Result<Next, String> {
+        if self.processing.is_some() {
+            return Ok(self.escape());
+        }
         if self.stop_playback() {
             return Ok(Next::Stay);
         }
@@ -325,7 +332,7 @@ impl Scene<'_> {
             self.screen = self.monitor;
             self.reflow();
         }
-        if self.buttons.alt || !self.candidates.is_empty() {
+        if self.snapping() || !self.candidates.is_empty() {
             self.snap();
         }
         let threshold = self.monitor.px(3);
@@ -357,12 +364,12 @@ impl Scene<'_> {
             }
             Drag::Crop { at, .. } => {
                 let empty = Vec::new();
-                let mut candidates = if self.buttons.alt {
+                let mut candidates = if self.snapping() {
                     self.start_hits.clone()
                 } else {
                     empty
                 };
-                if self.buttons.alt {
+                if self.snapping() {
                     candidates.extend(&self.candidates)
                 }
                 self.preview = if at.close(p, threshold) {
@@ -493,7 +500,7 @@ impl Scene<'_> {
                     None
                 };
                 if let Some(area) = self.preview.take().or(click).or_else(|| self.snap_target()) {
-                    self.board.doc.set_crop(Some(area.into()));
+                    self.commit_selection(area);
                     self.screen = self.monitor;
                     self.candidates.clear();
                 }
@@ -523,15 +530,37 @@ impl Scene<'_> {
         Ok(Next::Stay)
     }
 
-    pub(super) fn hold(&mut self) {
+    pub(super) fn hold_deadline(&self) -> Option<Instant> {
         match self.drag {
             Drag::Button {
                 cmd,
                 since,
                 group: true,
-            } if since.elapsed() >= Duration::from_millis(430)
-                && self.at_button(self.pointer).is_some_and(|b| b.cmd == cmd) =>
-            {
+            } if self.at_button(self.pointer).is_some_and(|b| b.cmd == cmd) => {
+                Some(since + Duration::from_millis(430))
+            }
+            Drag::Stroke {
+                since, held: false, ..
+            } => {
+                let id = self.board.tools.id;
+                match (id, self.board.tools.variant(id)) {
+                    (ToolId::Count, Variant::Voice) => Some(since + Duration::from_millis(280)),
+                    (ToolId::Pen | ToolId::High | ToolId::Blur, Variant::Plain) => {
+                        Some(since + Duration::from_secs(1))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn hold(&mut self) {
+        if self.hold_deadline().is_none_or(|at| Instant::now() < at) {
+            return;
+        }
+        match self.drag {
+            Drag::Button { cmd, .. } => {
                 self.ui.menu = Some(cmd);
                 self.drag = Drag::Flyout;
                 self.reflow();
@@ -542,22 +571,12 @@ impl Scene<'_> {
                 since,
                 held: false,
             } => {
-                let id = self.board.tools.id;
-                let variant = self.board.tools.variant(id);
-                if id == ToolId::Count
-                    && variant == Variant::Voice
-                    && since.elapsed() >= Duration::from_millis(280)
-                {
+                if self.board.tools.id == ToolId::Count {
                     if let Err(msg) = self.assist.start(&self.options.editor.voice, "") {
                         self.notify(msg);
                     }
-                } else if matches!(id, ToolId::Pen | ToolId::High | ToolId::Blur)
-                    && variant == Variant::Plain
-                    && since.elapsed() >= Duration::from_secs(1)
-                {
-                    self.board.straight();
                 } else {
-                    return;
+                    self.board.straight();
                 }
                 self.drag = Drag::Stroke {
                     start,
@@ -585,7 +604,7 @@ impl Scene<'_> {
     }
 
     pub fn wheel(&mut self, delta: i32) {
-        if self.buttons.alt && !self.candidates.is_empty() {
+        if self.snapping() && !self.candidates.is_empty() {
             self.snap_index = (self.snap_index as i32 + delta.signum())
                 .rem_euclid(self.candidates.len() as i32) as usize;
             self.dirty = true;

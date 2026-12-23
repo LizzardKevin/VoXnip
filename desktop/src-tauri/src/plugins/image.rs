@@ -1,7 +1,9 @@
 //! One request per verified plugin process. The scroll panel stays open until
 //! the user chooses to finish or cancel. Recognition is non-interactive.
 use super::{launch, pipe::exchange, Kind};
+mod action;
 use crate::output::Image;
+pub(crate) use action::{process, Outcome};
 use serde::Deserialize;
 use std::{io::Cursor, time::Duration};
 
@@ -29,7 +31,11 @@ pub struct Word {
     pub line: u32,
 }
 
-pub(crate) fn recognize(kind: Kind, png: &[u8]) -> Result<Recognition, String> {
+pub(crate) fn recognize(
+    kind: Kind,
+    png: &[u8],
+    cancel: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Recognition, String> {
     if !matches!(kind, Kind::Ocr | Kind::Qr) || png.len() > MAX_RECOGNITION_PNG {
         return Err("failed".into());
     }
@@ -46,7 +52,7 @@ pub(crate) fn recognize(kind: Kind, png: &[u8]) -> Result<Recognition, String> {
             Some(png),
             MAX_REPLY,
             Some(Duration::from_secs(30)),
-            None,
+            cancel,
             None,
         )?,
         spatial,
@@ -128,6 +134,9 @@ pub(crate) fn scroll(area: [i32; 4], lang: &str) -> Result<Option<Image>, String
     {
         return Err("failed".into());
     }
+    if !super::available(Kind::Scroll) {
+        return super::scroll::capture(area, lang);
+    }
     let mut cmd = launch(Kind::Scroll).map_err(|_| "unavailable")?;
     cmd.args(area.map(|v| v.to_string())).arg(lang);
     let bytes = exchange(cmd, None, MAX_SCROLL_PNG, None, None, None)?;
@@ -137,6 +146,56 @@ pub(crate) fn scroll(area: [i32; 4], lang: &str) -> Result<Option<Image>, String
     decode_scroll(&bytes, width, height)
         .map(Some)
         .ok_or_else(|| "failed".into())
+}
+
+/// The caller supplies only flattened PNGs chosen in the history UI. Strip
+/// ancillary metadata on both input and output; paths never cross the pipe.
+pub(crate) fn stitch(images: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+    if !(2..=16).contains(&images.len()) {
+        return Err("failed".into());
+    }
+    let mut payload = Vec::new();
+    let mut pixels = 0;
+    let mut size = 0;
+    for image in images {
+        size += image.len();
+        if size > MAX_RECOGNITION_PNG {
+            return Err("tooLarge".into());
+        }
+        let frame = flat_image(image).ok_or("failed")?;
+        pixels += frame.pixels.len();
+        if pixels > MAX_SCROLL_PIXELS {
+            return Err("tooLarge".into());
+        }
+        let png = frame.png().map_err(|_| "failed")?;
+        if payload.len() + png.len() + 4 > MAX_RECOGNITION_PNG {
+            return Err("tooLarge".into());
+        }
+        payload.extend_from_slice(&(png.len() as u32).to_le_bytes());
+        payload.extend_from_slice(&png);
+    }
+    let cmd = launch(Kind::Stitch).map_err(|_| "unavailable")?;
+    let reply = exchange(
+        cmd,
+        Some(&payload),
+        MAX_SCROLL_PNG,
+        Some(Duration::from_secs(60)),
+        None,
+        None,
+    )?;
+    flat_image(&reply)
+        .ok_or("failed")?
+        .png()
+        .map_err(|_| "failed".into())
+}
+
+fn flat_image(bytes: &[u8]) -> Option<Image> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    let head = decoder.read_header_info().ok()?;
+    if head.width == 0 || head.width > 32768 {
+        return None;
+    }
+    decode_scroll(bytes, head.width as i32, 1)
 }
 
 fn decode_scroll(bytes: &[u8], width: i32, min_height: i32) -> Option<Image> {
@@ -259,9 +318,9 @@ mod tests {
     fn invalid_requests_never_launch_a_plugin() {
         let bytes = png(1, 1, &[0, 0, 0]);
         for kind in [Kind::Scroll, Kind::Handwriting, Kind::PinPlus] {
-            assert_eq!(recognize(kind, &bytes).unwrap_err(), "failed");
+            assert_eq!(recognize(kind, &bytes, None).unwrap_err(), "failed");
         }
-        assert_eq!(recognize(Kind::Ocr, b"bad").unwrap_err(), "failed");
+        assert_eq!(recognize(Kind::Ocr, b"bad", None).unwrap_err(), "failed");
         assert!(scroll([i32::MAX, 0, 400, 120], "zh").is_err());
         assert!(scroll([0, 0, 8192, 8192], "zh").is_err());
         assert!(scroll([0, 0, 400, -1], "zh").is_err());

@@ -44,6 +44,8 @@ impl std::ops::Deref for Rendered {
 }
 
 pub struct Receipt<T> {
+    /// Reuse precisely the flattened bytes passed to the file and clipboard.
+    pub png: Vec<u8>,
     pub sequence: Option<u32>,
     pub delivered: Option<T>,
     /// The file is already on disk even when the clipboard is busy.
@@ -99,25 +101,26 @@ impl Rendered {
             // A newer copy has priority over *both* automatic destinations.
             // publish() repeats the check with the clipboard open.
             return Ok(Receipt {
+                png: Vec::new(),
                 sequence: None,
                 delivered: None,
                 copy_error: None,
             });
         }
         let png = self.png()?;
-        deliver(&png, receiver, expected, |bytes, seq| {
+        deliver(png, receiver, expected, |bytes, seq| {
             clipboard::publish(owner, self, bytes, seq)
         })
     }
 }
 
 fn deliver<R: PngReceiver + ?Sized>(
-    png: &[u8],
+    png: Vec<u8>,
     receiver: Option<&R>,
     expected: Option<u32>,
     publish: impl FnOnce(&[u8], u32) -> Result<Option<u32>, String>,
 ) -> Result<Receipt<R::Output>, String> {
-    let saved = receiver.map(|sink| sink.receive(png)).transpose();
+    let saved = receiver.map(|sink| sink.receive(&png)).transpose();
     // Only manual saves require a writable folder. Copy and smart paste
     // still work when a portable profile points at a disconnected drive.
     let delivered = if expected.is_some() {
@@ -126,7 +129,7 @@ fn deliver<R: PngReceiver + ?Sized>(
         saved?
     };
     let (sequence, copy_error) = match expected {
-        Some(seq) => match publish(png, seq) {
+        Some(seq) => match publish(&png, seq) {
             Ok(sequence) => (sequence, None),
             Err(e) if delivered.is_some() => (None, Some(e)),
             Err(e) => return Err(e),
@@ -134,6 +137,7 @@ fn deliver<R: PngReceiver + ?Sized>(
         None => (None, None),
     };
     Ok(Receipt {
+        png,
         sequence,
         delivered,
         copy_error,

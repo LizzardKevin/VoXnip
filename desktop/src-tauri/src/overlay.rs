@@ -27,6 +27,7 @@ use windows_sys::{
 
 #[derive(Clone)]
 pub struct Options {
+    pub history: Option<std::sync::Arc<crate::history::Archive>>,
     pub settings: std::sync::Weak<Mutex<crate::config::Config>>,
     pub full_double: bool,
     pub double_copy: bool,
@@ -194,11 +195,38 @@ impl Session {
 }
 
 pub fn capture(options: Options) -> Result<(), String> {
-    run(&options, None)
+    run(&options, None, false)
 }
 
 pub fn edit_pin(pin: &mut Pin, options: &Options, x: i32, y: i32) -> Result<(), String> {
-    run(options, Some((pin, Point(x, y))))
+    run(options, Some((pin, Point(x, y))), false)
+}
+
+// Like pin editing, the crop stays fixed and has no original paste target.
+// Finishing creates a new capture, leaving the historical entry unchanged.
+pub fn edit_history(pin: &mut Pin, options: &Options, x: i32, y: i32) -> Result<(), String> {
+    run(options, Some((pin, Point(x, y))), true)
+}
+
+#[cfg(test)]
+pub(crate) fn edit_test_arrow(doc: Doc) -> Doc {
+    use crate::config::editor::{Editor, ToolId, Variant};
+    let mut board = board::Board::new(doc, &Editor::default(), 0x37e2bc);
+    if board.doc.marks().is_empty() {
+        board.choose(ToolId::Arrow, Variant::Plain);
+        board.begin(Point(7, 8), 30);
+        board.drag(Point(62, 48), false);
+        board.finish_stroke(70);
+        assert_eq!(board.doc.marks().len(), 1);
+        board.undo();
+        assert!(board.doc.marks().is_empty());
+        board.redo();
+    } else {
+        board.begin_edit(0);
+        board.drag(Point(45, 54), false);
+        board.commit();
+    }
+    board.doc
 }
 
 struct OutputState {
@@ -227,7 +255,11 @@ impl OutputState {
     }
 }
 
-fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), String> {
+fn run(
+    options: &Options,
+    mut pinned: Option<(&mut Pin, Point)>,
+    history_edit: bool,
+) -> Result<(), String> {
     // Every HWND and bitmap stays on this thread until the session drops.
     unsafe {
         let Some(mut session) = Session::start()? else {
@@ -288,15 +320,47 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
         frame.first_frame(hwnd, &scene)?;
         SetForegroundWindow(hwnd);
         SetFocus(hwnd);
-        SetTimer(hwnd, 1, 34, None);
+        let mut armed = None;
         scene.dirty = false;
         let mut msg = MSG::default();
         let mut pending: Option<delivery::Job> = None;
+        let mut recorded = None;
+        let keep = (pinned.is_none() || history_edit)
+            && options.editor.history != crate::config::editor::History::Off;
         loop {
+            let now = std::time::Instant::now();
+            let deadline = if pending.is_some() {
+                Some(now + scene::POLL)
+            } else {
+                scene.next_wake(now)
+            };
+            // Keep the earlier deadline through mouse/keyboard bursts. A
+            // fresh relative timeout per message would starve long presses.
+            match (armed, deadline) {
+                (Some(_), None) => {
+                    KillTimer(hwnd, 1);
+                    armed = None;
+                }
+                (old, Some(at)) if old.is_none_or(|t| at < t) => {
+                    let ms = at
+                        .saturating_duration_since(now)
+                        .as_millis()
+                        .clamp(1, u32::MAX as u128);
+                    if SetTimer(hwnd, 1, ms as u32, None) == 0 {
+                        return Err("无法更新截图窗口。".into());
+                    }
+                    armed = Some(at);
+                }
+                _ => {}
+            }
             match GetMessageW(&mut msg, null_mut(), 0, 0) {
                 -1 => return Err("截图窗口无法继续响应。".into()),
                 0 => return Ok(()),
                 _ => {}
+            }
+            if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam == 1 {
+                KillTimer(hwnd, 1);
+                armed = None;
             }
             if let Some(job) = &pending {
                 let event = msg.message;
@@ -307,13 +371,13 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                     pending = None;
                     scene.working = None;
                     scene.dirty = true;
-                    InvalidateRect(hwnd, null_mut(), 0);
+                    frame.invalidate(hwnd);
                     continue;
                 }
-                if event == WM_PAINT {
+                if event == WM_PAINT && msg.hwnd == hwnd {
                     frame.paint(hwnd, &scene)?;
                 }
-                if event != WM_TIMER {
+                if event != WM_TIMER || msg.hwnd != hwnd || msg.wParam != 1 {
                     continue;
                 }
                 let Some(reply) = job.poll() else { continue };
@@ -326,19 +390,49 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                     }
                     Err(err) if err == "unavailable" => scene.notify("请检查插件和系统语言包"),
                     Err(err) if err == "failed" => scene.notify("识别失败，请缩小选区后重试"),
+                    Err(err) if err == "agentRequired" => {
+                        scene.notify("请先安装并启用 Agent，在 Agent 设置中下载模型")
+                    }
+                    Err(err) if err == "translationFailed" => {
+                        scene.notify("未生成译文，请检查目标语言和本机模型")
+                    }
                     Err(err) => {
                         scene.disable_replay();
                         scene.problem(err)
                     }
+                    Ok(delivery::ResultView::Processed(result)) => scene.show_processed(result),
                     Ok(delivery::ResultView::Text(text)) => scene.show_reading(text),
                     Ok(delivery::ResultView::Files(mut files)) if !files.agent => {
                         files.keep();
+                        if keep && recorded != Some(scene.board.doc.history_point()) {
+                            if let Some(area) = scene.board.crop() {
+                                if let Ok(image) = frame.final_image(&scene.board, area) {
+                                    remember_crop(
+                                        options,
+                                        &frame,
+                                        area,
+                                        &scene.board.doc,
+                                        &image,
+                                        None,
+                                    );
+                                    recorded = Some(scene.board.doc.history_point());
+                                }
+                            }
+                        }
                         scene.notify("实况已保存");
                     }
                     Ok(delivery::ResultView::Files(mut files)) => {
                         match output::copy_files(hwnd, &files.attachments(), state.before) {
                             Ok(Some(seq)) => {
                                 files.keep();
+                                let area = scene.board.crop();
+                                let image =
+                                    if keep && recorded != Some(scene.board.doc.history_point()) {
+                                        area.and_then(|a| frame.final_image(&scene.board, a).ok())
+                                    } else {
+                                        None
+                                    };
+                                let doc = std::mem::take(&mut scene.board.doc);
                                 drop(scene);
                                 drop(session);
                                 if let Some(t) = target {
@@ -347,6 +441,9 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                                         std::mem::take(&mut files.draft),
                                         true,
                                     );
+                                }
+                                if let (Some(area), Some(image)) = (area, image) {
+                                    remember_crop(options, &frame, area, &doc, &image, None);
                                 }
                                 return Ok(());
                             }
@@ -360,12 +457,12 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                         }
                     }
                 }
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
             let next = dispatch(&mut scene, &mut frame, hwnd, &msg)?;
             if scene.dirty {
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 scene.dirty = false;
             }
             if next == Next::Stay {
@@ -385,7 +482,7 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                     }
                     Err(e) => scene.problem(e),
                 }
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
             if matches!(next, Next::CopyNotes | Next::CopyText) {
@@ -407,14 +504,14 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                         }
                         Err(e) => {
                             scene.problem(e);
-                            InvalidateRect(hwnd, null_mut(), 0);
+                            frame.invalidate(hwnd);
                             continue;
                         }
                     }
                     target = None;
                     scene.set_destination(None);
                 }
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
             let Some(area) = scene.board.crop() else {
@@ -447,15 +544,27 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                             MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
                         ) != IDYES
                         {
-                            InvalidateRect(hwnd, null_mut(), 0);
+                            frame.invalidate(hwnd);
                             continue;
                         }
                         scene.working = Some("正在分析选区 · Esc 取消");
                         delivery::Job::describe(image, options.lang.clone())
                     }
                     Next::Read(kind) => {
-                        scene.working = Some("正在识别 · Esc 取消");
-                        delivery::Job::read(kind, image)
+                        scene.working = Some(if kind == crate::plugins::Kind::Translate {
+                            "正在翻译 · Esc 取消"
+                        } else {
+                            "正在识别 · Esc 取消"
+                        });
+                        delivery::Job::read(
+                            kind,
+                            image,
+                            if kind == crate::plugins::Kind::Translate {
+                                options.editor.voice.dictionary.clone()
+                            } else {
+                                vec![]
+                            },
+                        )
                     }
                     _ => {
                         let replay = crate::markup::replay::Replay::new(
@@ -470,7 +579,7 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                                 if let Err(e) = scene.play(movie) {
                                     scene.problem(e)
                                 }
-                                InvalidateRect(hwnd, null_mut(), 0);
+                                frame.invalidate(hwnd);
                                 continue;
                             }
                             Ok(movie) => {
@@ -492,16 +601,24 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                         scene.problem(err)
                     }
                 }
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
             if next == Next::Pin {
                 let original = frame.crop(area)?;
+                let image = if keep && recorded != Some(scene.board.doc.history_point()) {
+                    frame.final_image(&scene.board, area).ok()
+                } else {
+                    None
+                };
                 let mut doc = std::mem::take(&mut scene.board.doc);
                 doc.translate(-area.x, -area.y);
                 doc.fix_crop(Area::new(0, 0, area.width, area.height).into());
                 drop(scene);
                 drop(session);
+                if let Some(image) = image {
+                    crate::history::remember(options, &image, Some((&original, &doc)), None);
+                }
                 return pin::open(
                     Pin { original, doc },
                     options.clone(),
@@ -510,7 +627,7 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                 );
             }
             if let Some((pin, _)) = pinned.as_mut() {
-                if next == Next::Done {
+                if next == Next::Done && !history_edit {
                     let mut doc = std::mem::take(&mut scene.board.doc);
                     doc.translate(-area.x, -area.y);
                     pin.doc = doc;
@@ -524,12 +641,15 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
             let dir = save.then(|| std::path::Path::new(&options.editor.folder));
             let result = image
                 .finish(hwnd, copy.then_some(state.before), dir)
-                .and_then(|receipt| state.record(position, receipt));
-            let sequence = match result {
+                .and_then(|mut receipt| {
+                    let png = std::mem::take(&mut receipt.png);
+                    state.record(position, receipt).map(|seq| (seq, png))
+                });
+            let (sequence, png) = match result {
                 Ok(seq) => seq,
                 Err(e) => {
                     scene.problem(e);
-                    InvalidateRect(hwnd, null_mut(), 0);
+                    frame.invalidate(hwnd);
                     continue;
                 }
             };
@@ -538,10 +658,10 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                 state.before = output::sequence();
                 scene.set_destination(None);
                 scene.notify("剪贴板已变化，未覆盖。再次确认可复制本图");
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
-            if pinned.is_some() {
+            if pinned.is_some() && !history_edit {
                 scene.notify(if !save {
                     "已复制"
                 } else if state.saved != Some(position) {
@@ -549,7 +669,7 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                 } else {
                     "截图已保存"
                 });
-                InvalidateRect(hwnd, null_mut(), 0);
+                frame.invalidate(hwnd);
                 continue;
             }
             let notes = if next == Next::Done
@@ -561,6 +681,7 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
             } else {
                 String::new()
             };
+            let doc = std::mem::take(&mut scene.board.doc);
             drop(scene);
             drop(session);
             if next == Next::Done {
@@ -568,9 +689,34 @@ fn run(options: &Options, mut pinned: Option<(&mut Pin, Point)>) -> Result<(), S
                     t.paste_if_unchanged(seq, notes, false)
                 }
             }
+            if keep && recorded != Some(doc.history_point()) {
+                remember_crop(options, &frame, area, &doc, &image, Some(&png));
+            }
             return Ok(());
         }
     }
+}
+
+fn remember_crop(
+    options: &Options,
+    frame: &Frame,
+    area: Area,
+    doc: &Doc,
+    image: &output::Rendered,
+    png: Option<&[u8]>,
+) {
+    if doc.marks().is_empty() {
+        return crate::history::remember(options, image, Some((&image.0, doc)), png);
+    }
+    let original = (options.editor.history == crate::config::editor::History::Editable)
+        .then(|| frame.crop(area).ok())
+        .flatten();
+    crate::history::remember(
+        options,
+        image,
+        original.as_ref().map(|source| (source, doc)),
+        png,
+    );
 }
 
 #[test]
@@ -583,6 +729,7 @@ fn retries_keep_the_saved_edit_and_never_adopt_another_clipboard() {
             saved: None,
         };
         let saved = output::Receipt {
+            png: vec![],
             sequence: None,
             delivered: Some(()),
             copy_error: failure.clone(),
@@ -591,6 +738,7 @@ fn retries_keep_the_saved_edit_and_never_adopt_another_clipboard() {
         assert_eq!(state.before, 12);
         assert!(state.saved == Some(position));
         let retry = output::Receipt {
+            png: vec![],
             sequence: Some(14),
             delivered: None::<()>,
             copy_error: None,
@@ -617,6 +765,35 @@ unsafe fn dispatch(
     }
     let desktop = s.desktop();
     let button = || Point::mouse(msg, desktop);
+    if s.ring_active() {
+        match msg.message {
+            WM_MOUSEMOVE => s.move_ring(button()),
+            WM_MBUTTONUP | WM_RBUTTONDOWN | WM_CANCELMODE | WM_KILLFOCUS => {
+                if GetCapture() == hwnd {
+                    ReleaseCapture();
+                }
+                return s.close_ring((msg.message == WM_MBUTTONUP).then(button));
+            }
+            WM_CAPTURECHANGED => return s.close_ring(None),
+            WM_KEYDOWN | WM_SYSKEYDOWN | crate::shortcuts::PRESELECT
+                if msg.wParam as u16 == VK_ESCAPE =>
+            {
+                if GetCapture() == hwnd {
+                    ReleaseCapture();
+                }
+                return s.close_ring(None);
+            }
+            WM_TIMER if msg.wParam == 1 => s.tick(),
+            WM_CLOSE => return Ok(Next::Cancel),
+            WM_PAINT => frame.paint(hwnd, s)?,
+            _ => {}
+        }
+        return Ok(Next::Stay);
+    }
+    if matches!(msg.message, WM_MBUTTONDOWN | WM_MBUTTONDBLCLK) && s.open_ring(button()) {
+        SetCapture(hwnd);
+        return Ok(Next::Stay);
+    }
     if matches!(
         msg.message,
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_MOUSEMOVE | WM_LBUTTONUP
@@ -625,7 +802,7 @@ unsafe fn dispatch(
     }
     match msg.message {
         WM_CLOSE => return Ok(Next::Cancel),
-        WM_TIMER => s.tick(),
+        WM_TIMER if msg.wParam == 1 => s.tick(),
         crate::shortcuts::EDIT_REDO => return s.redo(),
         crate::shortcuts::PRESELECT => return s.preselect(msg.wParam as u16, msg.lParam != 0),
         crate::shortcuts::PRESELECT_UP => return Ok(s.key_up(msg.wParam as u16)),
@@ -661,7 +838,10 @@ unsafe fn dispatch(
             }
             return s.release(p);
         }
-        WM_PAINT => frame.paint(hwnd, s)?,
+        WM_PAINT => {
+            s.remember_caret();
+            frame.paint(hwnd, s)?
+        }
         _ => {
             DispatchMessageW(msg);
         }

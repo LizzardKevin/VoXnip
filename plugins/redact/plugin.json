@@ -1,0 +1,175 @@
+{
+  "format": 2,
+  "id": "org.voxnip.redact",
+  "name": {
+    "zh": "智能脱敏",
+    "en": "Sensitive data",
+    "fr": "Masquage intelligent",
+    "ja": "個人情報を隠す",
+    "es": "Ocultar datos",
+    "ko": "민감 정보 가리기"
+  },
+  "version": "0.1.1",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.1",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-redact.exe",
+  "capability": "redact",
+  "protocol": "selection-action/1",
+  "access": [
+    "selection.image"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "contact",
+      "type": "toggle",
+      "label": {
+        "zh": "电话和邮箱",
+        "en": "Phone and email",
+        "fr": "Téléphone et e-mail",
+        "ja": "電話とメール",
+        "es": "Teléfono y correo",
+        "ko": "전화번호와 이메일"
+      },
+      "default": true
+    },
+    {
+      "key": "identity",
+      "type": "toggle",
+      "label": {
+        "zh": "证件和银行卡号",
+        "en": "ID and card numbers",
+        "fr": "Identité et cartes",
+        "ja": "証明書・カード番号",
+        "es": "Identidad y tarjetas",
+        "ko": "신분증 및 카드 번호"
+      },
+      "default": true
+    },
+    {
+      "key": "secret",
+      "type": "toggle",
+      "label": {
+        "zh": "密码和密钥",
+        "en": "Passwords and keys",
+        "fr": "Mots de passe et clés",
+        "ja": "パスワードとキー",
+        "es": "Contraseñas y claves",
+        "ko": "비밀번호와 키"
+      },
+      "default": true
+    },
+    {
+      "key": "qr",
+      "type": "toggle",
+      "label": {
+        "zh": "二维码",
+        "en": "QR codes",
+        "fr": "Codes QR",
+        "ja": "QR コード",
+        "es": "Códigos QR",
+        "ko": "QR 코드"
+      },
+      "default": true
+    },
+    {
+      "key": "language",
+      "type": "choice",
+      "label": {
+        "zh": "识别语言",
+        "en": "Recognition language",
+        "fr": "Langue de reconnaissance",
+        "ja": "認識言語",
+        "es": "Idioma de reconocimiento",
+        "ko": "인식 언어"
+      },
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动识别",
+            "en": "Automatic",
+            "fr": "Automatique",
+            "ja": "自動",
+            "es": "Automático",
+            "ko": "자동"
+          }
+        },
+        {
+          "value": "zh",
+          "label": {
+            "zh": "简体中文",
+            "en": "简体中文",
+            "fr": "简体中文",
+            "ja": "简体中文",
+            "es": "简体中文",
+            "ko": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "zh": "English",
+            "en": "English",
+            "fr": "English",
+            "ja": "English",
+            "es": "English",
+            "ko": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "zh": "Français",
+            "en": "Français",
+            "fr": "Français",
+            "ja": "Français",
+            "es": "Français",
+            "ko": "Français"
+          }
+        },
+        {
+          "value": "ja",
+          "label": {
+            "zh": "日本語",
+            "en": "日本語",
+            "fr": "日本語",
+            "ja": "日本語",
+            "es": "日本語",
+            "ko": "日本語"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "zh": "Español",
+            "en": "Español",
+            "fr": "Español",
+            "ja": "Español",
+            "es": "Español",
+            "ko": "Español"
+          }
+        },
+        {
+          "value": "ko",
+          "label": {
+            "zh": "한국어",
+            "en": "한국어",
+            "fr": "한국어",
+            "ja": "한국어",
+            "es": "한국어",
+            "ko": "한국어"
+          }
+        }
+      ]
+    }
+  ]
+}

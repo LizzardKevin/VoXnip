@@ -115,6 +115,35 @@ impl Scene<'_> {
         }
     }
 
+    pub(super) fn next_ink(&self, now: Instant) -> Option<Instant> {
+        let line = self.ink.line?;
+        let released = self.ink.released?;
+        if line.history != self.board.doc.history_point() {
+            return Some(now);
+        }
+        if !matches!(self.drag, Drag::Idle)
+            || self.input.is_some()
+            || self.ui.hidden
+            || self.ui.pick.is_some()
+            || self.ui.menu.is_some()
+        {
+            return None;
+        }
+        Some(match self.ink.phase {
+            Phase::Waiting => released + self.ink_delay(),
+            Phase::Reading(_) => now + POLL,
+            Phase::Suggest(_) | Phase::Idle => released + Duration::from_secs(10),
+        })
+    }
+
+    fn ink_delay(&self) -> Duration {
+        Duration::from_millis(if self.options.editor.handwriting == Handwriting::Auto {
+            1150
+        } else {
+            560
+        })
+    }
+
     pub(super) fn poll_ink(&mut self) {
         let Some(line) = self.ink.line else { return };
         if line.history != self.board.doc.history_point() {
@@ -143,9 +172,9 @@ impl Scene<'_> {
             self.dirty = true;
             return;
         }
-        let delay = if mode == Handwriting::Auto { 1150 } else { 560 };
+        let delay = self.ink_delay();
         match &self.ink.phase {
-            Phase::Waiting if age >= Duration::from_millis(delay) => {
+            Phase::Waiting if age >= delay => {
                 let result = line
                     .sample(&self.board.doc, self.screen)
                     .and_then(|points| self.ink.worker.submit(points));

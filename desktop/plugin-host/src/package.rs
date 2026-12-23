@@ -288,6 +288,8 @@ fn windows_x64(bytes: &[u8], dll: bool) -> bool {
 
 pub fn original_protocol(capability: &str, format: u32) -> Result<(&'static str, &'static str)> {
     Ok(match capability {
+        "redact" | "selection" if format == 2 => ("selection-action/1", "selection.image"),
+        "stitch" if format == 2 => ("images-png/1", "history.images"),
         "handwriting" => ("strokes/1", "ink.strokes"),
         "ocr" if format == 2 => ("selection-png/2", "selection.image"),
         "ocr" | "qr" => ("selection-png/1", "selection.image"),
@@ -310,6 +312,11 @@ impl Manifest {
         let embedded = matches!(self.protocol.as_str(), AGENT | AGENT_V2);
         let compatible = if embedded && self.capability == "compact" && self.format == 2 {
             self.access == AGENT_ACCESS
+        } else if self.capability == "recognition" && self.format == 2 {
+            self.protocol == "recognition/1" && self.access == ["selection.image", "ink.strokes"]
+        } else if self.capability == "translate" && self.format == 2 {
+            self.protocol == "selection-action/1"
+                && self.access == ["selection.image", "agent.translate"]
         } else {
             let (protocol, access) = original_protocol(&self.capability, self.format)?;
             self.protocol == protocol && self.access == [access]

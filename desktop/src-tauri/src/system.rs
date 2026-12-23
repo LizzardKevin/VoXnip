@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn process_token_is_queryable() {
         assert!(elevated().is_some());
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.1");
     }
     #[test]
     fn register_read_and_remove_in_isolated_keys() {

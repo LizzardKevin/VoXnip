@@ -1,0 +1,29 @@
+[package]
+name = "voxnip-recognition"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Text, handwriting and QR for VoXnip"
+
+[dependencies]
+png = "0.18"
+serde_json = "1"
+windows = { version = "0.62", features = [
+    "Globalization", "Graphics_Imaging", "Media_Ocr", "Security_Cryptography",
+    "Storage_Streams", "Win32_System_WinRT",
+    "Win32_System_Com", "Win32_System_Ole", "Win32_System_SystemServices",
+    "Win32_System_Variant", "Win32_UI_TabletPC"
+] }
+serde = { version = "1", features = ["derive"] }
+quircs = "0.10"
+
+[dev-dependencies]
+qrcode = { version = "0.15", default-features = false }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "z"
+panic = "abort"

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
 import { Row, Section } from './controls'
+import { Dictionary } from './dictionary'
 import { PluginOptions, SettingsSheet } from './plugin-settings'
 import runtime from '../../plugins/qwen/runtime-terms.json'
 
@@ -157,6 +158,7 @@ function CompactTest({ agent }) {
 }
 
 export function AgentSettings({ agent }) {
+  const glossaries = ['termsCode', 'termsFrontend', 'termsComposition', 'termsDiagram']
   const { t, values, terms } = useHub()
   const { model, navigate, manage, localize, configure, busy } = useContext(Plugins)
   const { status, run, progress } = model
@@ -209,6 +211,14 @@ export function AgentSettings({ agent }) {
           key={String(agent.settingsValues.cpuOnly) + String(agent.settingsValues.compact)} agent={agent} />}
       </Section>
       <Section title={t('文字处理')}>{fields(['compact', 'correct', 'language', 'minFont'])}</Section>
+      {agent.settings.some((field) => glossaries.includes(field.key)) && (
+        <Section title={t('预置专业词库')}>
+          {fields(glossaries)}
+          <Row label={t('项目词典')} stacked mark="BookOpen" hint={t('个人词典优先，项目词典其次，最后使用预置词库')}>
+            <Dictionary project />
+          </Row>
+        </Section>
+      )}
       <Section title={t('截图协作')}>
         <Row label={t('智能粘贴')} mark="ClipboardPaste" hint={t('只填入草稿，不会发送')}>
           <button className="quiet" onClick={() => navigate('复制与保存')}>

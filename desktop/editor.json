@@ -1,5 +1,18 @@
 {
   "snap": "controls",
+  "autoSnap": false,
+  "startTool": null,
+  "projectTerms": [],
+  "ring": [
+    {"kind":"tool","choice":{"tool":"pen"}},
+    {"kind":"tool","choice":{"tool":"arrow"}},
+    {"kind":"swatch","index":1},
+    {"kind":"swatch","index":2},
+    {"kind":"tool","choice":{"tool":"text"}},
+    {"kind":"tool","choice":{"tool":"blur"}},
+    {"kind":"swatch","index":0},
+    {"kind":"tool","choice":{"tool":"count"}}
+  ],
   "magnifier": true,
   "coordinate": false,
   "order": ["move", "rect", "ellipse", "arrow", "pen", "high", "text", "count", "blur", "erase"],
@@ -50,6 +63,7 @@
   "pinClose": true,
   "pinAlpha": 100,
   "folder": "",
+  "history": "final",
   "autoSave": false,
   "autoPaste": true
 }

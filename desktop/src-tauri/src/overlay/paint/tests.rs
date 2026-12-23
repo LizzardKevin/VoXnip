@@ -25,7 +25,7 @@ fn measure_and_coordinates_are_independent_on_a_negative_origin_monitor() {
             screen,
             false,
             &[],
-            Point(-1920, -360),
+            Some(Point(-1920, -360)),
         );
         assert_eq!(frame.labels.first().map(|l| l.text.as_str()), label);
         assert!(frame

@@ -23,6 +23,7 @@ const names =
     ' '
   )
 names.push('Play', 'Sparkles', 'ShieldUser', 'ShieldCheck', 'MousePointer2', 'Circle')
+names.push('History', 'Trash2', 'Images')
 names.push('Puzzle', 'Download', 'Minimize2', 'RefreshCw', 'Search')
 names.push('Polyline', 'CircleText', 'CircleVoice', 'CountText')
 names.push('QrCode', 'GalleryVerticalEnd', 'Clapperboard', 'AudioLines', 'Mic', 'BookOpen', 'FileDown', 'CountVoice', 'Volume2')
@@ -60,7 +61,9 @@ fs.writeFileSync(
     read('design.css'),
     css,
     read('settings.css'),
+    fs.readFileSync(path.join(__dirname, 'settings/quick-tools.css'), 'utf8'),
     fs.readFileSync(path.join(__dirname, 'desktop.css'), 'utf8'),
+    fs.readFileSync(path.join(__dirname, 'settings/history.css'), 'utf8'),
   ].join('\n')
 )
 fs.copyFileSync(path.join(__dirname, 'preview.webp'), path.join(web, 'preview.webp'))

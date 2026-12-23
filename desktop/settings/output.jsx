@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
 import { Field, Row, Section } from './controls'
+import { History } from './history'
 
 function Folder({ defaultFolder }) {
   const { t, values, set, say, invoke } = useHub()
@@ -71,6 +72,7 @@ export function Output({ defaultFolder }) {
           hint="光标在原输入框时尝试粘贴，失败时保留剪贴板"
         />
       </Section>
+      <History />
       <Section title={t('AI 助手协作')}>
         <Field
           name="agentText"

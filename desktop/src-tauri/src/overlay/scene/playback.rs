@@ -9,6 +9,11 @@ pub(super) struct Player {
     ms: u64,
 }
 impl Scene<'_> {
+    pub(super) fn next_playback(&self) -> Option<Instant> {
+        let p = self.playback.as_ref()?;
+        let ms = ((p.ms / 50 + 1) * 50).min(p.replay.duration);
+        Some(p.started + Duration::from_millis(ms))
+    }
     pub fn disable_replay(&mut self) {
         self.ui.attach_replay = false;
         self.reflow();

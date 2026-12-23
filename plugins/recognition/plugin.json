@@ -1,0 +1,185 @@
+{
+  "format": 2,
+  "id": "org.voxnip.recognition",
+  "name": {
+    "zh": "文字、手写与二维码识别",
+    "en": "Text, handwriting and QR",
+    "fr": "Texte, écriture et QR",
+    "ja": "文字・手書き・QR 認識",
+    "es": "Texto, escritura y QR",
+    "ko": "텍스트·손글씨·QR 인식"
+  },
+  "version": "0.1.1",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.1",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-recognition.exe",
+  "capability": "recognition",
+  "protocol": "recognition/1",
+  "access": [
+    "selection.image",
+    "ink.strokes"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "language",
+      "type": "choice",
+      "label": {
+        "zh": "识别语言",
+        "en": "Recognition language",
+        "fr": "Langue de reconnaissance",
+        "ja": "認識言語",
+        "es": "Idioma de reconocimiento",
+        "ko": "인식 언어"
+      },
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动识别",
+            "en": "Automatic",
+            "fr": "Automatique",
+            "ja": "自動",
+            "es": "Automático",
+            "ko": "자동"
+          }
+        },
+        {
+          "value": "zh",
+          "label": {
+            "zh": "简体中文",
+            "en": "简体中文",
+            "fr": "简体中文",
+            "ja": "简体中文",
+            "es": "简体中文",
+            "ko": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "zh": "English",
+            "en": "English",
+            "fr": "English",
+            "ja": "English",
+            "es": "English",
+            "ko": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "zh": "Français",
+            "en": "Français",
+            "fr": "Français",
+            "ja": "Français",
+            "es": "Français",
+            "ko": "Français"
+          }
+        },
+        {
+          "value": "ja",
+          "label": {
+            "zh": "日本語",
+            "en": "日本語",
+            "fr": "日本語",
+            "ja": "日本語",
+            "es": "日本語",
+            "ko": "日本語"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "zh": "Español",
+            "en": "Español",
+            "fr": "Español",
+            "ja": "Español",
+            "es": "Español",
+            "ko": "Español"
+          }
+        },
+        {
+          "value": "ko",
+          "label": {
+            "zh": "한국어",
+            "en": "한국어",
+            "fr": "한국어",
+            "ja": "한국어",
+            "es": "한국어",
+            "ko": "한국어"
+          }
+        }
+      ]
+    },
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": {
+        "zh": "手写转换方式",
+        "en": "Handwriting conversion",
+        "fr": "Conversion de l’écriture",
+        "ja": "手書きの変換",
+        "es": "Conversión de escritura",
+        "ko": "필기 변환"
+      },
+      "default": "prompt",
+      "options": [
+        {
+          "value": "prompt",
+          "label": {
+            "zh": "识别后提示",
+            "en": "Ask after recognition",
+            "fr": "Demander après détection",
+            "ja": "認識後に確認",
+            "es": "Preguntar al reconocer",
+            "ko": "인식 후 묻기"
+          }
+        },
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动转换",
+            "en": "Convert automatically",
+            "fr": "Conversion automatique",
+            "ja": "自動変換",
+            "es": "Conversión automática",
+            "ko": "자동 변환"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "zh": "关闭",
+            "en": "Off",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "es": "Desactivado",
+            "ko": "끄기"
+          }
+        }
+      ]
+    },
+    {
+      "key": "firstOnly",
+      "type": "toggle",
+      "label": {
+        "zh": "只保留第一个二维码",
+        "en": "Keep only the first QR code",
+        "fr": "Garder uniquement le premier code QR",
+        "ja": "最初の QR コードのみ取得",
+        "es": "Conservar solo el primer código QR",
+        "ko": "첫 번째 QR 코드만 유지"
+      },
+      "default": false
+    }
+  ]
+}

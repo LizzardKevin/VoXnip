@@ -20,6 +20,11 @@ AGENT_FILE = 20 * 1024 * 1024
 MAX_MANIFEST = 64 * 1024
 MAX_ENTRIES = 128
 INTERFACES = {
+    "recognition": ("recognition/1", "selection.image", "ink.strokes"),
+    "translate": ("selection-action/1", "selection.image", "agent.translate"),
+    "redact": ("selection-action/1", "selection.image"),
+    "stitch": ("images-png/1", "history.images"),
+    "selection": ("selection-action/1", "selection.image"),
     "handwriting": ("strokes/1", "ink.strokes"),
     "ocr": ("selection-png/1", "selection.image"),
     "qr": ("selection-png/1", "selection.image"),
@@ -149,6 +154,8 @@ def validate(spec, signed):
         publisher.pop("keyId", None)
     cap = spec["capability"]
     check(isinstance(cap, str) and cap in INTERFACES, "不支持该插件能力")
+    check(cap not in {"recognition", "translate", "redact", "stitch", "selection"} or spec["format"] == 2,
+          "新插件须使用格式 2")
     check(cap != "compact" or (spec["format"] == 2 and plugin == "org.voxnip.qwen"),
           "Agent 专用协议仅适用于格式 2 的官方 Agent")
     protocol, *access = INTERFACES[cap]

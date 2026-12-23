@@ -8,6 +8,7 @@ fn item(cmd: Cmd, face: Face, name: &'static str) -> Button {
         cmd,
         face,
         name,
+        caption: None,
         rect: Area::new(0, 0, 0, 0),
         enabled: true,
         group: false,
@@ -33,7 +34,7 @@ impl Button {
     }
 }
 
-fn symbol(id: ToolId, variant: Variant) -> (Icon, &'static str) {
+pub(crate) fn symbol(id: ToolId, variant: Variant) -> (Icon, &'static str) {
     use ToolId::*;
     match (id, variant) {
         (Arrow, Variant::Polyline) => (Icon::Polyline, "折线箭头"),
@@ -68,12 +69,22 @@ impl ToolsUi {
             ];
         }
         let mut items = vec![icon(Cmd::Grip, Icon::GripVertical, "移动工具栏")];
+        if let Some(action) = self.processing {
+            items.push(cancel.line());
+            items.push(item(Cmd::ApplyResult, Face::CopyText, action));
+            if self.recognized {
+                items.push(item(Cmd::Done, Face::CopyText, "复制译文"));
+            }
+            return items;
+        }
         if !self.pin {
             let mut play = icon(Cmd::Play, Icon::Play, "标注回放").selected(self.attach_replay);
             play.group = true;
             items.push(play);
         }
-        if !self.plugins.is_empty() {
+        if self.plugins == [Kind::Scroll] {
+            items.push(icon(Cmd::Scroll, Icon::GalleryVerticalEnd, "长截图"));
+        } else if !self.plugins.is_empty() {
             let mut extras = icon(Cmd::Extras, Icon::Puzzle, "截图插件");
             extras.group = true;
             items.push(extras);
@@ -159,6 +170,13 @@ impl ToolsUi {
                             Some((Cmd::Recognize(*k), Icon::Sparkles, "分析选区", true))
                         }
                         Kind::Qr => Some((Cmd::Recognize(*k), Icon::QrCode, "二维码识别", true)),
+                        Kind::Translate => {
+                            Some((Cmd::Recognize(*k), Icon::Languages, "选区翻译", true))
+                        }
+                        Kind::Redact => Some((Cmd::Recognize(*k), Icon::Mask, "智能脱敏", true)),
+                        Kind::Selection => {
+                            Some((Cmd::Recognize(*k), Icon::Puzzle, "选区处理", true))
+                        }
                         Kind::Scroll => {
                             Some((Cmd::Scroll, Icon::GalleryVerticalEnd, "长截图", true))
                         }
@@ -184,9 +202,13 @@ impl ToolsUi {
                 .into_iter()
                 .enumerate()
                 .map(|(i, (cmd, icon, label, enabled))| {
-                    item(cmd, Face::Option(icon, tr(&o.lang, label)), label)
+                    let mut button = item(cmd, Face::Option(icon, tr(&o.lang, label)), label)
                         .enabled(enabled)
-                        .selected(i == 0)
+                        .selected(i == 0);
+                    if cmd == Cmd::Recognize(Kind::Selection) {
+                        button.caption.clone_from(&self.selection_name);
+                    }
+                    button
                 })
                 .collect();
         };
@@ -225,6 +247,9 @@ impl ToolsUi {
 
     pub(super) fn properties(&self, b: &Board) -> Vec<Button> {
         let mut row = Vec::new();
+        if self.processing.is_some() {
+            return row;
+        }
         if self.recording {
             row.push(item(Cmd::Stop, Face::Speaking, "停止录音"));
             row.push(icon(Cmd::CancelJob, Icon::X, "取消"));

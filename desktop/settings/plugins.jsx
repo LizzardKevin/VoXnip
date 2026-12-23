@@ -5,6 +5,11 @@ import { AgentInstaller, isAgent, Plugins, useAgentModel } from './agent'
 import { PluginOptions, SettingsButton } from './plugin-settings'
 
 const catalog = {
+  recognition: ['文字、手写与二维码识别', 'ScanText', '拖动选择高亮文字，按 Ctrl+C 复制', 'OCR QR F2'],
+  translate: ['选区翻译', 'Languages', '翻译需要启用 Agent 并下载本机模型'],
+  redact: ['智能脱敏', 'Layers', '单击切换遮挡区域，确认前请检查遗漏'],
+  stitch: ['图片拼接', 'GalleryVerticalEnd', '在历史中选择多张图片'],
+  selection: ['选区处理', 'ScanText', '遮挡后的选区图片'],
   handwriting: ['画笔手写识别', 'Pencil', '识别后提示', 'F2'],
   ocr: ['图片文字识别', 'ScanText', '拖动选择高亮文字，按 Ctrl+C 复制', 'OCR'],
   qr: ['二维码识别', 'QrCode', '读取二维码内容，不会自动打开链接', 'QR'],
@@ -13,6 +18,8 @@ const catalog = {
   pinPlus: ['贴图增强', 'Layers', '右击贴图，调整透明度或开启鼠标穿透'],
 }
 const access = {
+  'agent.translate': '使用本机 Agent 翻译识别出的文字',
+  'history.images': '在历史中选中的图片',
   'ink.strokes': '手写笔迹',
   'selection.image': '遮挡后的选区图片',
   'screen.region': '滚动时的屏幕选区',
@@ -167,6 +174,7 @@ function ProviderRow({ info }) {
       <span className={unverified(info) ? 'plugin-warning' : undefined}>{t(origin)}</span>
       {' · '}
       {status}
+      {info.capability === 'translate' && !plugins.some((p) => isAgent(p) && p.enabled) && <> · {t(hint)}</>}
     </>
   )
   return (

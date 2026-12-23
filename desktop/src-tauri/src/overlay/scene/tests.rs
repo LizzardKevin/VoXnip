@@ -1,3 +1,4 @@
+mod packages;
 use super::*;
 use crate::{
     config::{editor::Snap, Config},
@@ -5,9 +6,23 @@ use crate::{
 };
 use std::ptr::null_mut;
 
+impl Scene<'_> {
+    pub(in crate::overlay) fn preview_button_centers(&self) -> Vec<Point> {
+        self.panels
+            .iter()
+            .flat_map(|p| &p.items)
+            .filter(|b| b.enabled && self.bounds().contains(b.rect.center()))
+            .map(|b| b.rect.center())
+            .collect()
+    }
+}
+
 fn with_scene(test: impl FnOnce(&mut Scene)) {
+    with_snap(Snap::Off, test)
+}
+fn with_snap(mode: Snap, test: impl FnOnce(&mut Scene)) {
     let mut o = Config::default().options();
-    o.editor.snap = Snap::Off;
+    o.editor.snap = mode;
     let bounds = Area::new(0, 0, 1920, 1080);
     let mut s = Scene::new(
         null_mut(),
@@ -22,6 +37,34 @@ fn with_scene(test: impl FnOnce(&mut Scene)) {
         .set_crop(Some(Area::new(140, 160, 920, 380).into()));
     s.reflow();
     test(&mut s);
+}
+
+#[test]
+fn idle_canvas_has_no_timer_and_actions_have_specific_deadlines() {
+    with_scene(|s| {
+        let now = Instant::now();
+        s.hint_until = None;
+        s.hover = None;
+        s.dirty = false;
+        assert!(s.next_wake(now).is_none());
+        s.notify("已复制");
+        let at = s.notice.as_ref().unwrap().1;
+        assert_eq!(s.next_wake(now), Some(at + NOTICE));
+        s.notice = None;
+        s.board.choose(ToolId::Pen, Variant::Plain);
+        s.drag = Drag::Stroke {
+            start: s.pointer,
+            last: s.pointer,
+            since: now,
+            held: false,
+        };
+        assert_eq!(s.next_wake(now), Some(now + Duration::from_secs(1)));
+        s.drag = Drag::Idle;
+        s.compact_fade = Some((s.board.revision, now));
+        assert_eq!(s.next_wake(now), Some(now + Duration::from_millis(33)));
+        s.compact_fade = None;
+        assert!(s.next_wake(now).is_none());
+    });
 }
 
 #[test]
@@ -393,7 +436,7 @@ fn keyboard_only_capture_keeps_undo_and_finish_inside_the_frozen_frame() {
 #[test]
 fn a_quick_alt_release_commits_the_visible_target_but_a_drag_stays_free() {
     for delta in [Point(0, 0), Point(80, 24)] {
-        with_scene(|s| {
+        with_snap(Snap::Window, |s| {
             s.board.doc.set_crop(None);
             s.reflow();
             let rect = Area::new(210, 149, 341, 96);
@@ -654,4 +697,67 @@ fn changing_tools_dismisses_recognition_and_qr_keeps_its_text() {
         assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
         assert_eq!(s.text_for_copy(), "https://example.org/qr");
     })
+}
+
+#[test]
+fn plugin_masks_are_confirmed_as_one_edit_and_never_copied_early() {
+    use crate::plugins::image::Outcome;
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        let render = |s: &Scene| {
+            let mut pixels = vec![0xffeeeeee; (crop.width * crop.height) as usize];
+            assert!(s.board.render(&mut pixels, crop));
+            pixels
+        };
+        let before = render(s);
+        let result = || Outcome::Redactions(vec![[0, 0, 30, 20], [300, 20, 50, 20]]);
+        s.show_processed(result());
+        assert!(s.processing.is_some());
+        assert_eq!(s.preselect(VK_C, true).unwrap(), Next::Stay);
+        assert_eq!(s.key_up(VK_C), Next::Stay);
+        assert_eq!(s.command(Cmd::Save).unwrap(), Next::Stay);
+        assert_eq!(s.escape(), Next::Stay);
+        assert_eq!(render(s), before);
+        s.show_processed(result());
+        let first = Point(crop.x + 10, crop.y + 10);
+        s.press(first, false, 0).unwrap();
+        s.release(first).unwrap();
+        s.command(Cmd::ApplyResult).unwrap();
+        let image = render(s);
+        assert_eq!(image[0], 0xffeeeeee);
+        assert_eq!(image[30 * crop.width as usize + 325], 0xff101010);
+        s.command(Cmd::Undo).unwrap();
+        s.show_processed(result());
+        s.key(VK_RETURN, false).unwrap();
+        assert_eq!(s.key_up(VK_RETURN), Next::Stay);
+        assert_eq!(s.board.doc.marks().len(), 2);
+        assert_eq!(render(s)[0], 0xff101010);
+        s.command(Cmd::Undo).unwrap();
+        assert_eq!(render(s), before);
+        s.command(Cmd::Redo).unwrap();
+        assert_eq!(s.board.doc.marks().len(), 2);
+    });
+}
+
+#[test]
+fn plugin_translation_copies_only_the_translation_and_overlay_undo_restores_the_source() {
+    use crate::plugins::image::Outcome;
+    with_scene(|s| {
+        s.show_processed(Outcome::Translation {
+            source: "Hello".into(),
+            text: "你好".into(),
+            area: [20, 20, 220, 60],
+        });
+        assert!(s.review.as_ref().unwrap().text.contains("Hello"));
+        assert_eq!(s.text_for_copy(), "你好");
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
+        assert!(s.board.doc.marks().is_empty());
+        s.command(Cmd::ApplyResult).unwrap();
+        assert_eq!(s.board.doc.marks().len(), 2);
+        assert_eq!(s.board.doc.marks()[0].tool, Tool::Cover);
+        assert_eq!(s.board.doc.marks()[1].text, "你好");
+        s.command(Cmd::Undo).unwrap();
+        assert!(s.board.doc.marks().is_empty());
+        assert!(!s.ui.copy_text);
+    });
 }

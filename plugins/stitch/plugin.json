@@ -1,0 +1,208 @@
+{
+  "format": 2,
+  "id": "org.voxnip.stitch",
+  "name": {
+    "zh": "图片拼接",
+    "en": "Combine images",
+    "fr": "Assembler les images",
+    "ja": "画像を連結",
+    "es": "Combinar imágenes",
+    "ko": "이미지 이어 붙이기"
+  },
+  "version": "0.1.1",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.1",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-stitch.exe",
+  "capability": "stitch",
+  "protocol": "images-png/1",
+  "access": [
+    "history.images"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "layout",
+      "type": "choice",
+      "label": {
+        "zh": "排列",
+        "en": "Layout",
+        "fr": "Disposition",
+        "ja": "配置",
+        "es": "Diseño",
+        "ko": "배치"
+      },
+      "default": "vertical",
+      "options": [
+        {
+          "value": "vertical",
+          "label": {
+            "zh": "竖排",
+            "en": "Vertical",
+            "fr": "Verticale",
+            "ja": "縦",
+            "es": "Vertical",
+            "ko": "세로"
+          }
+        },
+        {
+          "value": "horizontal",
+          "label": {
+            "zh": "横排",
+            "en": "Horizontal",
+            "fr": "Horizontale",
+            "ja": "横",
+            "es": "Horizontal",
+            "ko": "가로"
+          }
+        },
+        {
+          "value": "grid",
+          "label": {
+            "zh": "网格",
+            "en": "Grid",
+            "fr": "Grille",
+            "ja": "グリッド",
+            "es": "Cuadrícula",
+            "ko": "격자"
+          }
+        }
+      ]
+    },
+    {
+      "key": "gap",
+      "type": "choice",
+      "label": {
+        "zh": "间距",
+        "en": "Spacing",
+        "fr": "Espacement",
+        "ja": "間隔",
+        "es": "Espacio",
+        "ko": "간격"
+      },
+      "default": "8",
+      "options": [
+        {
+          "value": "0",
+          "label": {
+            "zh": "0 px",
+            "en": "0 px",
+            "fr": "0 px",
+            "ja": "0 px",
+            "es": "0 px",
+            "ko": "0 px"
+          }
+        },
+        {
+          "value": "4",
+          "label": {
+            "zh": "4 px",
+            "en": "4 px",
+            "fr": "4 px",
+            "ja": "4 px",
+            "es": "4 px",
+            "ko": "4 px"
+          }
+        },
+        {
+          "value": "8",
+          "label": {
+            "zh": "8 px",
+            "en": "8 px",
+            "fr": "8 px",
+            "ja": "8 px",
+            "es": "8 px",
+            "ko": "8 px"
+          }
+        },
+        {
+          "value": "16",
+          "label": {
+            "zh": "16 px",
+            "en": "16 px",
+            "fr": "16 px",
+            "ja": "16 px",
+            "es": "16 px",
+            "ko": "16 px"
+          }
+        },
+        {
+          "value": "24",
+          "label": {
+            "zh": "24 px",
+            "en": "24 px",
+            "fr": "24 px",
+            "ja": "24 px",
+            "es": "24 px",
+            "ko": "24 px"
+          }
+        },
+        {
+          "value": "32",
+          "label": {
+            "zh": "32 px",
+            "en": "32 px",
+            "fr": "32 px",
+            "ja": "32 px",
+            "es": "32 px",
+            "ko": "32 px"
+          }
+        }
+      ]
+    },
+    {
+      "key": "background",
+      "type": "choice",
+      "label": {
+        "zh": "背景",
+        "en": "Background",
+        "fr": "Fond",
+        "ja": "背景",
+        "es": "Fondo",
+        "ko": "배경"
+      },
+      "default": "white",
+      "options": [
+        {
+          "value": "white",
+          "label": {
+            "zh": "白色",
+            "en": "White",
+            "fr": "Blanc",
+            "ja": "白",
+            "es": "Blanco",
+            "ko": "흰색"
+          }
+        },
+        {
+          "value": "black",
+          "label": {
+            "zh": "黑色",
+            "en": "Black",
+            "fr": "Noir",
+            "ja": "黒",
+            "es": "Negro",
+            "ko": "검은색"
+          }
+        },
+        {
+          "value": "gray",
+          "label": {
+            "zh": "浅灰",
+            "en": "Light gray",
+            "fr": "Gris clair",
+            "ja": "薄いグレー",
+            "es": "Gris claro",
+            "ko": "연회색"
+          }
+        }
+      ]
+    }
+  ]
+}

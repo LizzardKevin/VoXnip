@@ -11,7 +11,11 @@ use std::{
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-const ASSET: &str = "VoXnip-Agent-llama3-0.1.0-windows-x64.vxplugin";
+const ASSET: &str = concat!(
+    "VoXnip-Agent-llama3-",
+    env!("CARGO_PKG_VERSION"),
+    "-windows-x64.vxplugin"
+);
 const LIMIT: u64 = 40 * 1024 * 1024;
 const INVALID: &str = "agentInvalid";
 const STORAGE: &str = "agentStorage";
@@ -87,7 +91,7 @@ pub fn cancel_agent_fetch() {
 }
 
 fn official_agent(info: &Info) -> bool {
-    info.official_agent() && info.version == "0.1.0"
+    info.official_agent() && info.version == env!("CARGO_PKG_VERSION")
 }
 
 fn present(path: &Path) -> Result<bool, String> {
@@ -175,7 +179,7 @@ mod tests {
     #[test]
     fn identity_requires_the_official_signed_agent() {
         let valid = serde_json::json!({
-            "id":"org.voxnip.qwen", "version":"0.1.0", "format":2, "capability":"compact", "protocol":"agent-text/3",
+            "id":"org.voxnip.qwen", "version":env!("CARGO_PKG_VERSION"), "format":2, "capability":"compact", "protocol":"agent-text/3",
             "access":["annotation.text","selection.image"], "signed":true, "official":true, "development":false,
             "keyId":"voxnip-release-1", "name":{}, "publisher":"VoXnip", "fingerprint":"",
             "enabled":false, "active":false, "canRollback":false

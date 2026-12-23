@@ -32,6 +32,7 @@ impl Palette<'_> {
             left: true,
         });
         if mark.text_layout().is_some_and(|l| l.fits) {
+            self.damage.add(Area::from(mark.body_bounds()));
             doc.render_top(self.pixels, self.bounds.into(), mark);
         } else {
             self.label(
@@ -50,7 +51,7 @@ impl Palette<'_> {
         screen: Screen,
         handles: bool,
         bars: &[Panel],
-        origin: Point,
+        label_origin: Option<Point>,
     ) {
         let px = |n| screen.px(n);
         let width = px(options.edge).max(1);
@@ -62,6 +63,9 @@ impl Palette<'_> {
                 self.dot(pt, px(5), 0xffffff);
             }
         }
+        let Some(origin) = label_origin else {
+            return;
+        };
         if !options.measure && !options.editor.coordinate {
             return;
         }

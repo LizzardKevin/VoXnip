@@ -12,6 +12,9 @@ impl Scene<'_> {
         if self.input.is_some() || !matches!(self.drag, Drag::Idle) {
             return Ok(Next::Stay);
         }
+        if self.processing.is_some() {
+            return self.process_key(key, ctrl);
+        }
         if key == VK_A && ctrl && self.select_all_text() {
             return Ok(Next::Stay);
         }
@@ -27,7 +30,7 @@ impl Scene<'_> {
             VK_Y if ctrl => return self.command(Cmd::Redo),
 
             VK_A if ctrl => {
-                self.board.doc.set_crop(Some(self.bounds().into()));
+                self.commit_selection(self.bounds());
                 self.screen = self.monitor;
                 self.reflow();
             }
@@ -59,6 +62,10 @@ impl Scene<'_> {
         }
         if self.ink.dismiss() {
             self.dirty = true;
+            return Next::Stay;
+        }
+        if self.processing.is_some() {
+            self.discard_processed();
             return Next::Stay;
         }
         if self.ui.menu.take().is_some() || self.ui.pick.take().is_some() {
@@ -116,6 +123,14 @@ impl Scene<'_> {
         self.notice = None;
         if self.ui.copy_text && matches!(cmd, Cmd::Done | Cmd::CopyNotes) {
             return Ok(Next::CopyText);
+        }
+        if self.processing.is_some() {
+            match cmd {
+                Cmd::Cancel => self.discard_processed(),
+                Cmd::ApplyResult => self.apply_processed(),
+                _ => {}
+            }
+            return Ok(Next::Stay);
         }
         self.reading = None;
         self.review = None;
@@ -227,7 +242,7 @@ impl Scene<'_> {
             | Cmd::Review
             | Cmd::CopyNotes
             | Cmd::EndCaption => return self.caption_action(cmd),
-            Cmd::Grip | Cmd::Size => {}
+            Cmd::Grip | Cmd::Size | Cmd::ApplyResult => {}
         }
         if let Some(input) = &self.input {
             input.focus()
@@ -316,6 +331,9 @@ impl Scene<'_> {
         if key == VK_ESCAPE {
             return Ok(self.escape());
         }
+        if self.processing.is_some() {
+            return self.process_key(key, unsafe { GetKeyState(VK_CONTROL as i32) < 0 });
+        }
         if self.ui.menu.is_some() && matches!(key, VK_UP | VK_DOWN | VK_RETURN) {
             return self.menu_key(key);
         }
@@ -377,7 +395,7 @@ impl Scene<'_> {
         if matches!(key, VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) {
             self.nudge(key);
         } else if ctrl && key == VK_A && !self.ui.pin {
-            self.board.doc.set_crop(Some(self.bounds().into()));
+            self.commit_selection(self.bounds());
             self.board.focus = None;
             self.screen = self.monitor;
             self.ui.moved = None;
@@ -389,7 +407,7 @@ impl Scene<'_> {
             }
             if key == VK_RETURN {
                 if let Some(r) = self.snap_target() {
-                    self.board.doc.set_crop(Some(r.into()));
+                    self.commit_selection(r);
                     self.reflow();
                 }
             }

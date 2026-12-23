@@ -1,0 +1,29 @@
+{
+  "format": 2,
+  "id": "org.example.dimensions",
+  "name": {
+    "zh": "读取选区尺寸",
+    "en": "Selection size",
+    "fr": "Taille de sélection",
+    "ja": "選択範囲のサイズ",
+    "es": "Tamaño de selección",
+    "ko": "선택 영역 크기"
+  },
+  "version": "1.0.0",
+  "publisher": {
+    "name": "Example Studio"
+  },
+  "host": {
+    "min": "0.1.1",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/dimensions.exe",
+  "capability": "selection",
+  "protocol": "selection-action/1",
+  "access": [
+    "selection.image"
+  ],
+  "settings": [],
+  "license": "../../../LICENSE"
+}

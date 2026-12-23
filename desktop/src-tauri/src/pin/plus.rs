@@ -28,15 +28,26 @@ unsafe fn apply(hwnd: HWND, alpha: u8, through: bool) -> bool {
 
 impl Session {
     pub(super) unsafe fn start(hwnd: HWND, options: &Options) -> Result<Self, String> {
-        let mut command = plugins::launch(Kind::PinPlus)?;
         let original = options.editor.pin_alpha;
-        command.args([
+        let args = [
             (hwnd as usize).to_string(),
             std::process::id().to_string(),
             original.to_string(),
             options.lang.clone(),
-        ]);
-        let child = command.start().map_err(|_| menu::failure(&options.lang))?;
+        ];
+        let child = if plugins::available(Kind::PinPlus) {
+            let mut command = plugins::launch(Kind::PinPlus)?;
+            command.args(args);
+            command.start()
+        } else {
+            std::env::current_exe().and_then(|exe| {
+                std::process::Command::new(exe)
+                    .arg("--pin-options")
+                    .args(args)
+                    .spawn()
+            })
+        }
+        .map_err(|_| menu::failure(&options.lang))?;
         let session = Self {
             hwnd,
             child,

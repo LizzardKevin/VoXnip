@@ -726,7 +726,7 @@ body {
 /* Keep native selection and keyboard handling. The picker lives above the scrolling rows. */
 @supports (appearance: base-select) and selector(::picker(select)) {
   @media (forced-colors: none) {
-    #hub .hub-scroll:has(.language-select select:open, .agent-section select:open)::after {
+    #hub .hub-scroll:has(.menu-select select:open)::after {
       content: '';
       display: block;
       height: 70px;
@@ -734,15 +734,15 @@ body {
     #hub .language-select {
       width: 212px;
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select,
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select::picker(select) {
+    #hub .menu-select select,
+    #hub .menu-select select::picker(select) {
       appearance: base-select;
       align-items: center;
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select::picker-icon {
+    #hub .menu-select select::picker-icon {
       display: none;
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select > button {
+    #hub .menu-select select > button {
       display: block;
       min-width: 0;
       width: 100%;
@@ -762,10 +762,10 @@ body {
     #hub .menu-select:has(select:open) {
       border-color: var(--icon-accent);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select:open + .glyph {
+    #hub .menu-select select:open + .glyph {
       color: var(--icon-accent);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select::picker(select) {
+    #hub .menu-select select::picker(select) {
       position-area: block-end span-inline-start;
       position-try-fallbacks: none;
       justify-self: end;
@@ -781,7 +781,7 @@ body {
       box-shadow: 0 8px 24px #06152a2b;
       scrollbar-width: thin;
     }
-    #hub .native-glass :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) select::picker(select) {
+    #hub .native-glass .menu-select select::picker(select) {
       background: var(--glaze), color-mix(in srgb, var(--solid) 60%, transparent);
       backdrop-filter: blur(13px) saturate(145%);
       border-color: var(--edge);
@@ -792,7 +792,7 @@ body {
         0 3px 8px var(--shadow),
         0 12px 26px -6px var(--shade);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option {
+    #hub .menu-select option {
       white-space: normal;
       overflow-wrap: anywhere;
       gap: 8px;
@@ -802,18 +802,18 @@ body {
       background: transparent;
       cursor: pointer;
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option:hover {
+    #hub .menu-select option:hover {
       background: var(--hover);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option:checked {
+    #hub .menu-select option:checked {
       color: var(--signal);
       background: color-mix(in srgb, var(--icon-accent) 15%, transparent);
     }
-    #hub .native-glass :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option:checked {
+    #hub .native-glass .menu-select option:checked {
       background-image: var(--glaze);
       box-shadow: inset 0 1px 0 var(--edge), inset 0 -1px 0 var(--rule);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option::checkmark {
+    #hub .menu-select option::checkmark {
       flex-shrink: 0;
       content: '';
       order: 1;
@@ -824,7 +824,7 @@ body {
       border-width: 0 0 2px 2px;
       transform: translateY(-1px) rotate(-45deg);
     }
-    #hub :is(.language-select, :is(.plugin-options, .agent-section, .slot) .menu-select) option:focus-visible {
+    #hub .menu-select option:focus-visible {
       outline: 2px solid var(--signal);
       outline-offset: -2px;
     }

@@ -8,12 +8,13 @@ mod layout;
 mod redact;
 mod shape;
 mod text;
+use serde::{Deserialize, Serialize};
 use tiny_skia::{FillRule, Paint, Path, PixmapMut};
 
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point {
     pub x: i32,
     pub y: i32,
@@ -49,7 +50,7 @@ pub struct TextLayout {
     pub lines: Vec<TextLine>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tool {
     Arrow,
     Rect,
@@ -63,7 +64,7 @@ pub enum Tool {
     Cover,
     Polyline,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Arrow {
     Solid,
     Open,
@@ -71,14 +72,14 @@ pub enum Arrow {
     Dash,
     None,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Smooth {
     Off,
     Light,
     Strong,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Style {
     pub color: u32,
     pub width: i32,
@@ -116,7 +117,7 @@ impl Default for Style {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mark {
     pub tool: Tool,
     pub a: Point,
@@ -131,6 +132,7 @@ pub struct Mark {
     /// A circle or number created with a note tool keeps its place in the
     /// palette even when the user leaves the accompanying text empty.
     pub callout: bool,
+    #[serde(skip)]
     pub audio: Option<std::sync::Arc<[i16]>>,
     /// A pen loop or badge can own a single, independently positioned label.
     pub note: Option<Box<Mark>>,

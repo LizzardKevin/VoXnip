@@ -1,7 +1,26 @@
 import { tr } from '../../prototype/locale'
 import { pluginLabels } from './plugin-labels'
+import { historyLabels } from './history-labels'
 const local = {
+  常驻智能吸附: ['Always snap','Accrochage permanent','常に自動吸着','Ajuste permanente','항상 자동 맞춤'],
+  '单击选择窗口或控件，拖动自由框选，按住 Alt 暂停吸附': ['Click to snap, drag to select freely. Hold Alt to pause.', 'Cliquez pour ajuster, faites glisser librement. Alt pour suspendre.', 'クリックで吸着、ドラッグで自由選択。Alt で一時停止。','Clic para ajustar, arrastra para seleccionar. Alt para pausar.', '클릭으로 맞추고 드래그로 자유 선택합니다. Alt로 일시 중지합니다.'],
+  '按 {key}，单击吸附或拖动框选。': ['Press {key}, then click to snap or drag to select.', 'Appuyez sur {key}, puis cliquez ou faites glisser.', '{key} を押し、クリックで吸着、ドラッグで自由選択。', 'Pulsa {key} y haz clic o arrastra para seleccionar.', '{key} 누른 뒤 클릭으로 맞추거나 드래그하세요.'],
+  框选后首选工具: ['Tool after selection','Outil après sélection','範囲選択後のツール','Herramienta tras seleccionar','선택 후 기본 도구'],
+  中键轮盘: ['Middle-button wheel','Menu du bouton central','中ボタンの円形メニュー','Menú del botón central','가운데 버튼 메뉴'],
+  '按住中键滑向工具或颜色，松开选中，回中心取消': ['Hold the middle button and release over a tool or color. Return to center to cancel.', 'Maintenez le bouton central puis relâchez sur un outil ou une couleur. Revenez au centre pour annuler.', '中ボタンを押し、ツールや色の上で離します。中央に戻すとキャンセルできます。', 'Mantén el botón central y suéltalo sobre un color o herramienta. Vuelve al centro para cancelar.', '가운데 버튼을 누른 채 도구나 색상 위에서 놓으세요. 중앙에서 놓으면 취소됩니다.'],
+  自定义轮盘: ['Customize wheel','Personnaliser','メニューを編集','Personalizar','메뉴 편집'],
+  标注工具: ['Annotation tool','Outil d’annotation','注釈ツール','Herramienta de anotación','주석 도구'],
+  跟随色板: ['Palette swatch','Couleur de la palette','パレットの色','Muestra de paleta','팔레트 색상'],
+  快捷操作: ['Action','Action','操作','Acción','동작'],
+  取色: ['Eyedropper','Pipette','スポイト','Cuentagotas','스포이트'],
+  调色盘: ['Color picker','Sélecteur de couleur','カラーピッカー','Selector de color','색상 선택기'],
+  留空: ['Empty','Vide','未割り当て','Vacío','비어 있음'],
+  重置轮盘: ['Reset wheel','Réinitialiser','メニューをリセット','Restablecer menú','메뉴 초기화'],
+  项目词典: ['Project glossary','Glossaire du projet','プロジェクト用語集','Glosario del proyecto','프로젝트 용어집'],
+  '个人词典优先，项目词典其次，最后使用预置词库': ['Personal terms take priority over project terms, followed by built-in glossaries.','Priorité au dictionnaire personnel, puis au projet et aux lexiques intégrés.','個人、プロジェクト、内蔵用語集の順に優先します。','Prioridad al diccionario personal, luego al proyecto y después al glosario integrado.','개인, 프로젝트, 기본 용어집 순으로 적용합니다.'],
+  预置专业词库: ['Built-in glossaries', 'Lexiques intégrés', '内蔵用語集', 'Glosarios integrados', '기본 용어집'],
   ...pluginLabels,
+  ...historyLabels,
   版本更新: ['Updates', 'Mises à jour', 'アップデート', 'Actualizaciones', '업데이트'],
   检查更新: ['Check for updates', 'Vérifier les mises à jour', '更新を確認', 'Buscar actualizaciones', '업데이트 확인'],
   自动更新: ['Automatic updates', 'Mises à jour automatiques', '自動更新', 'Actualización automática', '자동 업데이트'],

@@ -39,6 +39,7 @@ export function Capture() {
           icon="Crosshair"
           items={{ controls: '窗口和控件', window: '仅窗口', off: '关' }}
         />
+        {config.editor.snap !== 'off' && <Field name="autoSnap" title="常驻智能吸附" hint="单击选择窗口或控件，拖动自由框选，按住 Alt 暂停吸附" icon="ScanLine" />}
         <WindowToggle name="showMeasure" title="显示选区尺寸" mark="crop" />
         <Field name="magnifier" title="显示放大镜" icon="ZoomIn" />
         <Field name="coordinate" title="显示坐标" icon="Crosshair" />

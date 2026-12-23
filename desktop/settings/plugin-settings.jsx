@@ -3,6 +3,7 @@ import { Context, I, Toggle, useHub } from '../../prototype/settings'
 import { Field, Row, Select } from './controls'
 
 const marks = {
+  termsCode: 'Keyboard', termsFrontend: 'Monitor', termsComposition: 'Palette', termsDiagram: 'Layers',
   language: 'Languages', minFont: 'CaseSensitive', correct: 'Check', compact: 'Minimize2',
   keepWarm: 'RefreshCw', firstOnly: 'QrCode', step: 'Layers', mode: 'Pencil', interval: 'GalleryVerticalEnd',
 }

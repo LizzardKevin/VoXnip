@@ -206,6 +206,15 @@ impl Input {
     pub fn caret_on(&self) -> bool {
         !self.adjusting() && self.blink.elapsed().as_millis() % 1000 < 555
     }
+    pub fn next_blink(&self, now: Instant) -> Option<Instant> {
+        if self.adjusting() || self.selected.0 != self.selected.1 {
+            return None;
+        }
+        let elapsed = now.saturating_duration_since(self.blink).as_millis() as u64;
+        let period = elapsed / 1000 * 1000;
+        let edge = if elapsed - period < 555 { 555 } else { 1000 };
+        Some(self.blink + std::time::Duration::from_millis(period + edge))
+    }
     pub fn select(&mut self, anchor: usize, caret: usize) {
         unsafe {
             SendMessageW(self.hwnd, EM_SETSEL, anchor, caret as isize);

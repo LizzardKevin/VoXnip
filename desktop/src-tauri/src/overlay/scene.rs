@@ -9,7 +9,9 @@ mod ink;
 mod motion;
 mod playback;
 mod pointer;
+mod processing;
 mod reading;
+mod ring;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -29,6 +31,10 @@ use crate::{
     markup::{Doc, HistoryPoint, Mark, Tool},
 };
 use std::time::{Duration, Instant};
+pub(super) const POLL: Duration = Duration::from_millis(40);
+const NOTICE: Duration = Duration::from_millis(2600);
+const TIP: Duration = Duration::from_millis(400);
+const SNAP: Duration = Duration::from_millis(60);
 use windows_sys::Win32::{
     Foundation::HWND,
     UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
@@ -145,11 +151,13 @@ pub struct Scene<'a> {
     ink: ink::Ink,
     ui: ToolsUi,
     review: Option<Mark>,
+    processing: Option<processing::Preview>,
     reading: Option<reading::TextLayer>,
     playback: Option<playback::Player>,
     pub working: Option<&'static str>,
     panels: Vec<Panel>,
     drag: Drag,
+    ring: Option<ring::Ring>,
     pointer: Point,
     last_motion: u32,
     ink_start: Option<u32>,
@@ -207,9 +215,13 @@ impl<'a> Scene<'a> {
             compact_fade: None,
             ink: ink::Ink::default(),
             ui: ToolsUi {
+                selection_name: crate::plugins::selection_name(&options.lang),
                 plugins: [
                     crate::plugins::Kind::Ocr,
                     crate::plugins::Kind::Qr,
+                    crate::plugins::Kind::Translate,
+                    crate::plugins::Kind::Redact,
+                    crate::plugins::Kind::Selection,
                     crate::plugins::Kind::Scroll,
                     crate::plugins::Kind::Compact,
                 ]
@@ -218,19 +230,23 @@ impl<'a> Scene<'a> {
                     if kind == crate::plugins::Kind::Compact {
                         return crate::compact::installed();
                     }
-                    (!pin || kind != crate::plugins::Kind::Scroll)
-                        && crate::plugins::available(kind)
+                    if kind == crate::plugins::Kind::Scroll {
+                        return !pin;
+                    }
+                    crate::plugins::available(kind)
                 })
                 .collect(),
                 pin,
                 ..Default::default()
             },
             review: None,
+            processing: None,
             reading: None,
             playback: None,
             working: None,
             panels: vec![],
             drag: Drag::Idle,
+            ring: None,
             buttons: Modifiers::default(),
             detector: Detector::new(
                 desktop,
@@ -256,6 +272,9 @@ impl<'a> Scene<'a> {
             dirty: true,
             pending: None,
         };
+        if options.editor.auto_snap {
+            scene.snap();
+        }
         scene.reflow();
         scene
     }
@@ -282,7 +301,7 @@ impl<'a> Scene<'a> {
         self.candidates
             .get(self.snap_index)
             .copied()
-            .filter(|_| self.buttons.alt && self.board.crop().is_none())
+            .filter(|_| self.snapping() && self.board.crop().is_none())
     }
     pub fn sample_point(&self) -> Point {
         self.pointer
@@ -305,6 +324,7 @@ impl<'a> Scene<'a> {
     }
     fn reflow(&mut self) {
         self.ui.reviewing = self.review.is_some();
+        self.ui.processing = self.processing.as_ref().map(processing::Preview::action);
         self.ui.recognized &= self.ui.reviewing;
         self.ui.copy_text = self.ui.recognized || self.selected_text().is_some();
         self.ui.text_size = self.input.as_ref().map(|i| i.layout.font);
@@ -335,6 +355,19 @@ impl<'a> Scene<'a> {
     pub fn notify(&mut self, msg: &'static str) {
         self.notice = Some((tr(&self.options.lang, msg).into(), Instant::now()));
         self.dirty = true;
+    }
+
+    fn commit_selection(&mut self, area: Area) {
+        let first = self.board.crop().is_none();
+        self.board.doc.set_crop(Some(area.into()));
+        if first {
+            if let Some(c) = self.options.editor.start_tool {
+                let variant = c
+                    .variant
+                    .unwrap_or_else(|| self.board.tools.variant(c.tool));
+                self.board.choose(c.tool, variant);
+            }
+        }
     }
 
     fn select_tool(&mut self, id: ToolId, variant: Variant) {
@@ -511,8 +544,18 @@ impl<'a> Scene<'a> {
         self.buttons.ctrl = flags as u32 & MK_CONTROL != 0;
     }
 
+    fn snapping(&self) -> bool {
+        if self.options.editor.snap == crate::config::editor::Snap::Off || self.ui.pin {
+            return false;
+        }
+        if self.options.editor.auto_snap && self.board.crop().is_none() {
+            return !self.buttons.alt && matches!(self.drag, Drag::Idle);
+        }
+        self.buttons.alt
+    }
+
     fn snap(&mut self) {
-        if self.buttons.alt
+        if self.snapping()
             && self.input.is_none()
             && self.ui.pick.is_none()
             && (self.board.crop().is_none()
@@ -532,6 +575,38 @@ impl<'a> Scene<'a> {
         self.snap_time = Instant::now();
     }
 
+    pub fn remember_caret(&mut self) {
+        self.caret = self.input.as_ref().is_some_and(Input::caret_on);
+    }
+
+    pub fn next_wake(&self, now: Instant) -> Option<Instant> {
+        if let Some(at) = self.next_playback() {
+            return Some(at);
+        }
+        [
+            self.hint_until,
+            self.notice.as_ref().map(|(_, at)| *at + NOTICE),
+            (self.hover.is_some() && self.options.editor.tips && !self.tip)
+                .then_some(self.hover_at + TIP),
+            (self.snapping()
+                && self.detector.refining()
+                && self.input.is_none()
+                && self.ui.pick.is_none()
+                && (self.board.crop().is_none()
+                    || matches!(self.drag, Drag::Crop { .. } | Drag::Resize { .. })))
+            .then_some(self.snap_time + SNAP),
+            self.hold_deadline(),
+            self.next_ink(now),
+            self.input.as_ref().and_then(|i| i.next_blink(now)),
+            (self.assist.checking() || self.assist.busy()).then_some(now + POLL),
+            (self.assist.recording() || self.compact_fade.is_some())
+                .then_some(now + Duration::from_millis(33)),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
     pub fn tick(&mut self) {
         if self.playback.is_some() {
             self.tick_playback();
@@ -540,14 +615,14 @@ impl<'a> Scene<'a> {
         let old = self.buttons.alt;
         self.modifiers();
         if old != self.buttons.alt
-            || (self.buttons.alt && self.snap_time.elapsed() >= Duration::from_millis(60))
+            || (self.snapping() && self.detector.refining() && self.snap_time.elapsed() >= SNAP)
         {
             self.snap();
         }
         if self
             .notice
             .as_ref()
-            .is_some_and(|(_, t)| t.elapsed().as_secs_f32() > 2.6)
+            .is_some_and(|(_, t)| t.elapsed() >= NOTICE)
         {
             self.notice = None;
             self.dirty = true;
@@ -555,7 +630,7 @@ impl<'a> Scene<'a> {
         if self.hover.is_some()
             && self.options.editor.tips
             && !self.tip
-            && self.hover_at.elapsed() >= Duration::from_millis(400)
+            && self.hover_at.elapsed() >= TIP
         {
             self.tip = true;
             self.dirty = true;

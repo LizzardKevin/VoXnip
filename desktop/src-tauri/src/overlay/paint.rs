@@ -26,6 +26,8 @@ pub struct Label {
 pub struct Palette<'a> {
     pixels: &'a mut [u32],
     bounds: Area,
+    pub(super) damage: super::graphics::Damage,
+    pub(super) lenses: Option<&'a mut super::graphics::Lenses>,
     pub labels: Vec<Label>,
 }
 
@@ -86,6 +88,8 @@ impl<'a> Palette<'a> {
         Self {
             pixels,
             bounds: Area::new(0, 0, width, height),
+            damage: super::graphics::Damage::new(Area::new(0, 0, width, height)),
+            lenses: None,
             labels: Vec::new(),
         }
     }
@@ -100,6 +104,7 @@ impl<'a> Palette<'a> {
         let Some(r) = r.intersection(self.bounds) else {
             return;
         };
+        self.damage.add(r);
         for y in r.y..r.bottom() {
             let i = self.index(r.x, y);
             let row = &mut self.pixels[i..i + r.width as usize];
@@ -123,6 +128,7 @@ impl<'a> Palette<'a> {
         let Some(clipped) = r.intersection(self.bounds) else {
             return;
         };
+        self.damage.add(clipped);
         for y in clipped.y..clipped.bottom() {
             let row = self.index(clipped.x, y);
             for (i, x) in (row..).zip(clipped.x..clipped.right()) {
@@ -152,12 +158,13 @@ impl<'a> Palette<'a> {
             left: false,
         })
     }
-    fn icon(&mut self, icon: Icon, center: Point, size: i32, ink: u32, tone: u32) {
+    pub(super) fn icon(&mut self, icon: Icon, center: Point, size: i32, ink: u32, tone: u32) {
         const SIDE: i32 = 72;
         const LEN: usize = (SIDE * SIDE * 2) as usize;
         let mask = &icon_masks()[icon as usize * LEN..][..LEN];
         let left = center.0 - size / 2;
         let top = center.1 - size / 2;
+        self.damage.add(Area::new(left, top, size, size));
         let samples = if size <= 24 { 3 } else { 2 };
         let den = size * samples * 2;
         for y in 0..size {

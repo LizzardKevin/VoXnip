@@ -57,8 +57,8 @@ impl Palette<'_> {
                 }
                 let selected = item.selected && !matches!(item.face, Face::Color(_));
                 if options.glass {
-                    if item.cmd == Cmd::Done || selected {
-                        let radius = if item.cmd == Cmd::Done {
+                    if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) || selected {
+                        let radius = if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) {
                             b.height / 2
                         } else {
                             px(14).min(b.height * 2 / 5)
@@ -72,7 +72,7 @@ impl Palette<'_> {
                     } else if over {
                         self.lens(b, px(13), screen, options.dark, Finish::Hover);
                     }
-                } else if item.cmd == Cmd::Done {
+                } else if matches!(item.cmd, Cmd::Done | Cmd::ApplyResult) {
                     self.rounded(b, px(11), accent, 256);
                     if over {
                         self.rounded(b, px(11), 0xffffff, 70)
@@ -201,7 +201,7 @@ impl Palette<'_> {
                         );
                         self.labels.push(Label {
                             area: Area::new(b.x + px(36), b.y, b.width - px(62), b.height),
-                            text: caption.into(),
+                            text: item.caption.as_deref().unwrap_or(caption).into(),
                             size: px(13),
                             color: primary,
                             left: true,

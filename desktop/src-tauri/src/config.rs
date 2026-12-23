@@ -102,8 +102,11 @@ impl Config {
     pub fn options(&self) -> overlay::Options {
         let mut editor = self.editor.clone();
         editor.handwriting = crate::plugins::handwriting_mode(editor.handwriting);
+        // Merge only for this capture. A personal spelling always takes precedence.
+        editor.voice.dictionary.append(&mut editor.project_terms);
         overlay::Options {
             settings: Default::default(),
+            history: None,
             full_double: self.full_double,
             double_copy: self.dbl,
             accent: self.color().unwrap(),

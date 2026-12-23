@@ -4,6 +4,7 @@ pub(crate) mod distribution;
 pub(crate) mod image;
 mod legacy;
 pub(crate) mod pipe;
+mod scroll;
 use crate::{component_file, dialogs};
 use serde::Deserialize;
 use std::{
@@ -33,6 +34,10 @@ pub enum Kind {
     Scroll,
     PinPlus,
     Compact,
+    Translate,
+    Redact,
+    Selection,
+    Stitch,
 }
 impl Kind {
     fn name(self) -> &'static str {
@@ -43,6 +48,10 @@ impl Kind {
             Self::Scroll => "scroll",
             Self::PinPlus => "pinPlus",
             Self::Compact => "compact",
+            Self::Translate => "translate",
+            Self::Redact => "redact",
+            Self::Selection => "selection",
+            Self::Stitch => "stitch",
         }
     }
 }
@@ -56,7 +65,7 @@ struct Store {
     catalog: Catalog,
     providers: Vec<Info>,
     pending: Option<Pending>,
-    children: Vec<(String, OwnedHandle)>,
+    children: Vec<(String, Kind, OwnedHandle)>,
 }
 
 impl Store {
@@ -90,9 +99,17 @@ impl Store {
         Ok(self.providers.clone())
     }
     fn active(&self, kind: Kind) -> Option<&Info> {
-        self.providers
-            .iter()
-            .find(|p| p.enabled && p.active && p.capability == kind.name())
+        // Keep a user's explicitly selected single-purpose provider. The combined
+        // package supplies the remaining readers, including on a clean install.
+        let active = |capability: &str| {
+            self.providers
+                .iter()
+                .find(|p| p.enabled && p.active && p.capability == capability)
+        };
+        active(kind.name()).or_else(|| match kind {
+            Kind::Handwriting | Kind::Ocr | Kind::Qr => active("recognition"),
+            _ => None,
+        })
     }
 
     // Hold a duplicate handle to the actual child, never look it up again by
@@ -101,12 +118,15 @@ impl Store {
         if id == crate::compact::AGENT {
             crate::compact::stop();
         }
-        self.children.retain(|(owner, child)| unsafe {
+        self.stop_matching(id, None)
+    }
+    fn stop_matching(&mut self, id: &str, only: Option<Kind>) {
+        self.children.retain(|(owner, kind, child)| unsafe {
             let h = child.as_raw_handle();
             if WaitForSingleObject(h, 0) != WAIT_TIMEOUT {
                 return false;
             }
-            if id != owner {
+            if id != owner || only.is_some_and(|wanted| wanted != *kind) {
                 return true;
             }
             TerminateProcess(h, 1);
@@ -238,7 +258,7 @@ pub fn shutdown() {
     crate::compact::stop();
     if let Ok(mut lock) = STORE.lock() {
         if let Some(store) = lock.as_mut() {
-            let ids: Vec<_> = store.children.iter().map(|(id, _)| id.clone()).collect();
+            let ids: Vec<_> = store.children.iter().map(|(id, _, _)| id.clone()).collect();
             for id in ids {
                 store.stop(&id)
             }
@@ -249,7 +269,7 @@ pub fn shutdown() {
 pub fn stop(kind: Kind) {
     let _ = access(|store| {
         if let Some(id) = store.active(kind).map(|p| p.id.clone()) {
-            store.stop(&id);
+            store.stop_matching(&id, Some(kind));
         }
         Ok(())
     });
@@ -261,6 +281,19 @@ pub fn agent() -> Option<crate::compact::Settings> {
     access(|s| Ok(s.active(Kind::Compact).and_then(crate::compact::settings)))
         .ok()
         .flatten()
+}
+pub fn selection_name(lang: &str) -> Option<String> {
+    access(|store| {
+        Ok(store.active(Kind::Selection).map(|row| {
+            row.name
+                .get(lang)
+                .or_else(|| row.name.get("en"))
+                .unwrap_or(&row.id)
+                .clone()
+        }))
+    })
+    .ok()
+    .flatten()
 }
 pub fn available(kind: Kind) -> bool {
     access(|s| Ok(s.active(kind).is_some())).unwrap_or(false)
@@ -389,10 +422,10 @@ impl Launch {
                 let _ = child.kill();
                 e.to_string()
             })?;
-            store.children.retain(|(_, h)| unsafe {
+            store.children.retain(|(_, _, h)| unsafe {
                 WaitForSingleObject(h.as_raw_handle(), 0) == WAIT_TIMEOUT
             });
-            store.children.push((self.id.clone(), handle));
+            store.children.push((self.id.clone(), self.kind, handle));
             Ok(child)
         })
         .map_err(io::Error::other)
@@ -406,7 +439,11 @@ pub fn launch(kind: Kind) -> Result<Launch, String> {
             cmd.env_remove("VOXNIP_PLUGIN_SETTINGS");
             Verified::Legacy { cmd, _file: file }
         } else {
-            Verified::Package(s.catalog.launch(kind.name())?)
+            let mut cmd = s.catalog.launch(&row.capability)?;
+            if row.capability == "recognition" {
+                cmd.arg(kind.name());
+            }
+            Verified::Package(cmd)
         };
         Ok(Launch {
             format: row.format,

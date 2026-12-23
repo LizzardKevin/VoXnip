@@ -1,6 +1,7 @@
 //! Each pin owns a cropped source and an editable document on its own UI thread.
 //! The window frame and zoom never become part of the displayed image's pixels.
 mod menu;
+pub(crate) mod panel;
 mod plus;
 #[cfg(test)]
 mod tests;

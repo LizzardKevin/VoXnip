@@ -1,0 +1,18 @@
+[package]
+name = "voxnip-stitch"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Combine images for VoXnip"
+
+[dependencies]
+png = "0.18"
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "z"
+panic = "abort"

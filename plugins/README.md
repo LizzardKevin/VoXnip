@@ -2,17 +2,21 @@
 
 官方插件由 VoXnip 签名维护。社区插件可以自行签名，也可以不签名，由用户在每次安装或更新前核对来源、访问范围和文件摘要。两者使用相同的进程协议。
 
-## 这轮交付什么
+## 0.1.1 本地试用
 
-0.1.0 提供两种 Windows x64 便携包。基础版没有预装插件，解压后即可截图、标注、复制、保存和贴图。带 Agent 版已安装并启用官方签名的 Agent，完整解压到新目录即可打开「Agent 设置」。首次使用本地模型前先在这里查看并同意微软运行库条款，再下载并校验 Qwen3.5-4B 和视觉扩展，共约 3.41 GB。SenseVoice 语音组件需另行获取。
+基础版自带截图、标注、长截图、贴图增强、历史、回放和实况导出。**五个独立插件**分别是「文字、手写与二维码识别」「选区翻译」「智能脱敏」「图片拼接」和「Agent」。SenseVoice 仍是单独的语音组件。模型文件不在插件内。
 
-已有可信的 `.vxplugin` 文件时，在「设置 → 插件 → 导入插件」中直接选择它，核对名称、发布者、版本、兼容性和访问范围。基础版也能从**全新解压的带 Agent 版**导入 `VoXnip/Data/plugins/org.voxnip.qwen/agent3-0.1.0/.approved.vxplugin`。这是宿主保存的完整签名原包。在线「下载安装」需要 GitHub 最新正式版提供 `VoXnip-Agent-llama3-0.1.0-windows-x64.vxplugin` 附件。只有预发布或两份便携压缩包时，请使用本地导入。
+从「设置 → 插件 → 导入插件」选择可信的 `.vxplugin`，确认发布者、版本和访问范围。插件旁的设置可以调整该插件的选项。主程序和插件版本独立，此版本在本机测试，请直接导入本地包。Agent 在线安装需要正式版单独提供对应的签名附件。首次运行本机模型须在「Agent 设置」查看并同意微软运行库条款，获取并校验 Qwen3.5-4B 和视觉扩展。两个文件共约 3.41 GB。
 
-**升级时先退出旧版，保留自己的整个 `Data`**，仅替换程序、说明和许可。把新包解压到另一个目录，避免合并或覆盖个人配置、插件版本及停用状态。首次启动不会重新安装已卸载的 Agent。迁移到其他位置时则连同原来的 `Data` 复制整个目录。
+- **长截图和贴图增强**　未标注时点长截图，安装其他选区工具时可从拼图图标展开。向下滚动，点完成后得到可继续编辑的贴图。右击贴图可调整透明度和鼠标穿透，关闭控制面板后恢复原状。
+- **合并识别**　普通画笔写字后按 F2。选区中通过拼图图标识别文字，拖动高亮文字后复制。二维码只显示内容，网址不会自行打开。三种设置共用一个插件窗口。
+- **选区翻译**　从插件设置选择目标语言，默认中文。识别语言可选自动或指定已装的 Windows 语言包。翻译和脱敏各自内置文字识别，无需再装合并识别。选区翻译需要已启用的 Agent 和就绪的本机模型。选区图片只给翻译插件，Agent 收到识别出的文字、目标语言和命中词条。预览上方是译文，下方是原文。可复制译文，或用白底文字覆盖识别区域。放不下时保留原文。覆盖后可单次撤销。
+- **智能脱敏**　按本机文字识别结果和规则查找电话、邮箱、证件、银行卡、口令和密钥，也能检测二维码。单击候选区域可取消或恢复遮挡。按 Enter 或点确认遮挡才加入不透明色块，Esc 取消。一次撤销整组。请检查漏识别和误识别，分享前也要检查整图说明、原声和历史原图。
+- **图片拼接**　在插件设置中选横排、竖排或网格、间距和背景色。从最近截图按需要的顺序勾选 2 至 16 张成图，点击「拼接所选」。原图保持不变。
 
-本轮新做的图片文字识别、二维码识别、长截图、贴图增强，手写识别和 VoXnip Agent，统一使用下述 ZIP 容器和安装器。实况截图、标注回放和智能体协作仍按首版核心流程交付。语音模型、词典和智能体适配的后续迁移独立安排，避免把大模型塞进基础包。
+升级前退出旧版并保留整个 `Data`。旧版单项识别插件已选为默认时优先使用该项，停用后由启用的合并包接手。旧版长截图和贴图增强插件仍可用，停用或卸载后继续使用内置功能。升级不重新安装停用或已卸载的插件。
 
-**开放性的验收标准**是开发者能用另一种语言实现已公布的能力，使用自己的插件标识和发布者身份，导入后由用户选为该能力的提供者。兼容的插件升级无需改动或重新编译 VoXnip。增加一种全新能力仍需主程序先实现并公布调用协议。
+社区作者可先用[插件开发技能](../agents/create-voxnip-plugin/SKILL.md)和[选区尺寸示例](examples/dimensions/main.rs)。选择现有协议即可注册工具入口，安装时无需重编主程序。全新的数据来源或交互需要主程序先提供接口。
 
 ## 包内结构
 
@@ -58,8 +62,8 @@ LICENSE.txt
 }
 ```
 
-- 清单使用 UTF-8，无 BOM，拒绝重复键。每包提供一种能力。`id` 是稳定的反向域名，使用小写 ASCII 字母、数字、点和连字符，禁止空段。官方保留 `org.voxnip.` 前缀。名称只供显示，按界面语言、英语、标识依次回退。
-- `format` 管容器，`host.api` 管主程序接口，`protocol` 管输入输出。三者分别匹配。插件版本独立使用语义化版本，主程序首发前仍为 0.1.0。`host.min` 为最低主程序版本，可选 `host.maxExclusive` 为不含上界。即使主程序版本号相同，也须核对接口和平台。
+- 清单使用 UTF-8，无 BOM，拒绝重复键。每包声明一个能力标识，复合能力可以有多个调用入口。`id` 是稳定的反向域名，使用小写 ASCII 字母、数字、点和连字符，禁止空段。官方保留 `org.voxnip.` 前缀。名称只供显示，按界面语言、英语、标识依次回退。
+- `format` 管容器，`host.api` 管主程序接口，`protocol` 管输入输出。三者分别匹配。插件版本独立使用语义化版本，插件作者独立维护升级顺序。`host.min` 为最低主程序版本，可选 `host.maxExclusive` 为不含上界。即使主程序版本号相同，也须核对接口和平台。
 - `files` 精确列举入口、许可和所有资源，排除清单与签名。路径统一用正斜杠。入口必须是清单列出的当前平台本地可执行文件。禁止安装脚本、命令行模板和自动下载运行时代码。
 - `manifest.sig` 存放对包内 `manifest.json` 原始字节生成的 Ed25519 签名，使用标准 Base64 编码。调用成熟库签名和验签，不重新序列化清单。私钥只由发布者管理，不交付到主程序或插件包。测试身份与正式信任列表隔离。
 
@@ -71,16 +75,21 @@ LICENSE.txt
 
 ## 能力与进程
 
-包格式统一，现有笔迹、图像和窗口接口各自版本化。下表的标识为首批官方提供者，主程序按能力和协议分派，不能把这些标识写成唯一允许安装的程序列表。
+包格式统一，现有笔迹、图像和窗口接口各自版本化。表中的标识是当前官方包及可兼容的旧包。主程序按能力和协议分派。
 
 | 官方标识后缀 | 能力与协议 | 允许的输入 | 输出与行为 |
 | --- | --- | --- | --- |
-| `handwriting` | `handwriting` · `strokes/1` | `ink.strokes`，按笔分组的相对坐标 | 一行候选和可信标记。F2 转换，Esc 保留原笔迹，Ctrl+Z 整组恢复 |
-| `ocr` | `ocr` · `selection-png/2` | `selection.image`，已合成且已遮挡的选区 PNG | 按原图中的词框高亮和选字，旧包仅提供全文预览 |
+| `recognition` | `recognition` · `recognition/1` | `selection.image`、`ink.strokes` | 根据首个参数 `ocr`、`qr`、`handwriting` 分别遵循下述原有三种协议，每次只传对应数据 |
+| `translate` | `translate` · `selection-action/1` | `selection.image`、`agent.translate` | 框选后识别文字，主程序校验后调用本机 Agent |
+| `redact` | `redact` · `selection-action/1` | `selection.image` | 只返回待遮挡的位置，用户确认后添加色块 |
+| `stitch` | `stitch` · `images-png/1` | `history.images` | 按勾选顺序读入已合成的图片并输出一张 PNG |
+| 社区自定 | `selection` · `selection-action/1` | `selection.image` | 插件名作为选区菜单入口，可以返回文字、遮挡区域、图片或文本文件 |
+| `handwriting`（旧） | `handwriting` · `strokes/1` | `ink.strokes`，按笔分组的相对坐标 | 一行候选和可信标记。F2 转换，Esc 保留原笔迹，Ctrl+Z 整组恢复 |
+| `ocr`（旧） | `ocr` · `selection-png/2` | `selection.image`，已合成且已遮挡的选区 PNG | 按原图中的词框高亮和选字，旧包仅提供全文预览 |
 | `qwen` | `compact` · `agent-text/3` | `annotation.text` 和 `selection.image` | 仅正式签名 Agent 可注册一级页面。文字处理与主动分析选区分别授权 |
-| `qr` | `qr` · `selection-png/1` | `selection.image`，同上 | 返回二维码内容，网址只展示，不自行打开 |
-| `scroll` | `scroll` · `scroll-png/1` | `screen.region`，用户明确框选的区域和界面语言 | 用户滚动期间拼接，完成返回一张 PNG，取消不产生文件或剪贴板写入 |
-| `pinplus` | `pinPlus` · `pin-window/1` | `pin.window`，当前贴图的窗口标识、所属进程、透明度和语言 | 只调整该贴图的透明度和鼠标穿透。关闭或异常退出后可恢复操作 |
+| `qr`（旧） | `qr` · `selection-png/1` | `selection.image`，同上 | 返回二维码内容，网址只展示，不自行打开 |
+| `scroll`（旧） | `scroll` · `scroll-png/1` | `screen.region`，用户明确框选的区域和界面语言 | 用户滚动期间拼接，完成返回一张 PNG，取消不产生文件或剪贴板写入 |
+| `pinplus`（旧） | `pinPlus` · `pin-window/1` | `pin.window`，当前贴图的窗口标识、所属进程、透明度和语言 | 只调整该贴图的透明度和鼠标穿透。关闭或异常退出后可恢复操作 |
 
 所有进程由主程序按需启动。文本用 UTF-8，标准输出只写协议内容。主程序负责限时、取消、结果校验和用户确认。取消、重开截图或切换目标后，丢弃旧请求的回复。
 
@@ -90,6 +99,28 @@ LICENSE.txt
 4. **贴图增强**。启动参数依次为贴图窗口句柄、所属进程号、初始透明度百分比和语言。当前 Windows 接口使用 `WM_APP + 2`，`wParam` 为本次插件进程号，`lParam` 为带符号的 30 至 100，负值代表穿透。仅接受活动贴图对应会话的有效变更。窗口销毁或进程退出时解绑。其他平台可另行定义适配协议。
 
 5. **Agent**。文字与视觉任务使用[任务协议](../AI-HARNESS.md)。宿主分别传入已验证的 `VOXNIP_AGENT_MODEL` 和视觉会话专用的 `VOXNIP_AGENT_VISION` 路径，启动 `--session`。每行输入和响应均为独立 JSON。支持 `shorten`、`correct`、`translate`、`fit`、`draft`、`describeSelection`。只在最后一项传入用户确认的选区。模型下载与进度由宿主管理。
+
+### 选区处理协议
+
+`selection-action/1` 使用格式 2。能力和访问列表决定允许返回的类型。工具栏根据当前启用的默认提供者显示入口。自定义工具从清单 `name` 取本地化名称，设置来自 `settings`。切换不同的 `selection` 提供者时，由用户指定默认项。
+
+一次用户点击启动一次进程，标准输入是一张已经合成标注并应用遮挡的 PNG，读到文件末尾。尺寸限制和超时与文字识别相同。标准输出只写一行 UTF-8 JSON。坐标均为相对选区左上角的整数物理像素，依次为横坐标、纵坐标、宽和高，不能越界。以下每一行是独立回复示例。
+
+```jsonl
+{"type":"text","text":"640 × 360 px"}
+{"type":"redact","areas":[[10,20,160,32],[400,40,80,80]]}
+{"type":"translate","text":"Open settings","language":"zh","area":[10,20,160,32]}
+{"type":"file","text":"选区中共有 3 个色块"}
+{"type":"image","png":"<标准 Base64 编码的 PNG>"}
+```
+
+普通 `selection` 可以返回 `text`、`redact`、`file` 或 `image`。只有 `translate` 可以申请翻译，文字最多 12000 字节，目标语言限 `zh en fr ja es ko`，用户可在插件设置选定。只有 `redact` 和 `selection` 可以提出遮挡，最多 256 个矩形，主程序向外补 3 像素并限制在选区内。空候选传空列表。识别不到文字传空的 `text`。报错规则与文字识别一致。
+
+文字结果最多 1 MiB。单张图片 Base64 最多 24 MiB。图片必须是单帧、非交错、不透明的 8 位 RGB 或 RGBA PNG，最长边不超过 32768 像素，总计不超过 2400 万像素。主程序解码重编后保存。只有点击保存才会生成新文件，输出目录由用户的截图设置决定，文件名由主程序生成，后缀限 `.png` 和 `.txt`。插件不能指定任意路径、要求运行命令、直接粘贴或发送。
+
+### 多图输入
+
+`images-png/1` 使用格式 2。用户明确勾选 2 至 16 张历史成图后，主程序按勾选顺序传递二进制记录。每条记录先写 4 字节小端无符号长度，再写对应数量的 PNG 字节，输入结束即为最后一张。不传本机路径、源图、笔迹或录音。输入合计最多 64 MiB 和 2400 万像素。输出为一张原始 PNG，最多 80 MiB，像素和颜色限制与选区处理返回图片相同。超时 60 秒。失败不改变来源记录。
 
 ## 信任、安装和更新
 
@@ -108,7 +139,7 @@ LICENSE.txt
 
 ## 制作社区插件
 
-可以直接参考[独立 C++ 文字识别示例](examples/reader/README.md)。声明文件的 `license` 为相对声明文件的许可文本路径，`resources` 为可选资源目录。打包器用真实内容生成 `files` 和所有摘要，包内放置入口、许可及资源。用 Python 3.12 或更新版本运行。
+从[选区尺寸示例](examples/dimensions/plugin.json)开始最简单。另可参考[独立 C++ 文字识别示例](examples/reader/README.md)。声明文件的 `license` 为相对声明文件的许可文本路径，`resources` 为可选资源目录。打包器用真实内容生成 `files` 和所有摘要，包内放置入口、许可及资源。用 Python 3.12 或更新版本运行。
 
 ```powershell
 python plugins/pack.py --spec plugins/examples/reader/plugin.json --exe $reader --out $package
@@ -124,5 +155,7 @@ python plugins/pack.py --spec plugins/examples/reader/plugin.json --exe $reader 
 - [桌面检查](../desktop/check-ui.cjs)覆盖插件状态、六种语言、来源提示和二次确认。[打包器检查](test_pack.py)验证源声明与输出。
 - 兼容新版本时，保留原来的插件标识、能力和发布者身份，升级版本号，重新生成清单。导入兼容版本无需重新编译主程序。安装器保留上一个已通过验证的版本。
 - [便携包打包工具](../tools/release/README.md)通过主程序使用的同一个插件宿主生成全新目录，重解压后再验签。公开目录、撤销信任和更强的运行隔离仍是后续项目。签名用于确认发布者和内容完整性，不代表代码已经过安全审核。
+- [社区示例联调](../desktop/src-tauri/src/overlay/scene/tests/packages.rs)使用你自己编译并检查过的尺寸示例。在单独的测试目录中放置 `dimensions.vxplugin`，将 `VOXNIP_TEST_ACTIONS` 指到该目录，测试进程的 `LOCALAPPDATA` 指到其 `example` 子目录。运行 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked -- community_selection_example --ignored --test-threads=1` 检查安装、菜单名称、选区尺寸、取消、停用、恢复和卸载。
+- [签名包联调](../desktop/src-tauri/src/overlay/scene/tests/packages.rs)使用合成桌面、真实插件和已备妥的本机模型。把 `VOXNIP_TEST_PACKS` 指到五份同版签名包所在目录，`VOXNIP_TEST_ACTIONS` 指到独立测试目录。仅为这次测试将 `LOCALAPPDATA` 指到该目录的 `runtime` 子目录。须先在该隔离用户配置中按正常流程同意运行库条款并备妥模型。运行 `cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked -- signed_selection_packages --ignored --test-threads=1`。该检查不接管前台或剪贴板。
 
 正式 Windows x64 Agent 使用静态运行库构建 Rust 入口。构建脚本从本机 Visual Studio Redist 目录校验并打包推理引擎所需的三个微软运行库。仅在确认拥有对应再发行许可时分发。独立 Agent 的签名范围包含 `LICENSE.txt` 中的运行库条款及 `resources/THIRD-PARTY-NOTICES.txt`。分发者须保留原件并要求下游分发者和外部最终用户同意运行库条款。新版 `cpuOnly` 设置使用处理器推理。`shorten` 的 `input.longForm` 只区分长文和短标注的精简策略。两者通过校验后，主程序都直接替换整框内容，按一次 Ctrl+Z 可恢复原文。
