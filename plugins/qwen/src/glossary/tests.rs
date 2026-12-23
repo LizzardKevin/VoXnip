@@ -65,6 +65,10 @@ fn literal_boundaries_personal_overrides_and_hints_are_local_to_one_request() {
     assert!(p
         .hints("调整padding", None, &["内衬=padding".into()])
         .is_empty());
+    // A personal canonical spelling also takes precedence over a preset
+    // giving a second instruction about the same word via a typo alias.
+    assert!(p.hints("按钮和按扭", None, &["按钮".into()]).is_empty());
+    assert!(p.hints("按扭", None, &[]).contains("按扭 → 按钮"));
     let advice = p.hints("主按钮左对齐，外边距 8px。", Some("en"), &[]);
     assert!(advice.contains("primary button") && advice.contains("margin"));
     assert!(!advice.contains("; 按钮") && !advice.contains("padding"));

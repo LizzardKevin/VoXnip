@@ -97,11 +97,10 @@ impl Presets {
                 continue;
             }
             end = start + form.len();
-            if personal
-                .iter()
-                .flat_map(|s| s.split(['=', '|']))
-                .any(|s| s.trim().to_lowercase() == *form)
-            {
+            if personal.iter().flat_map(|s| s.split(['=', '|'])).any(|s| {
+                let user = s.trim().to_lowercase();
+                user == *form || user == label.to_lowercase()
+            }) {
                 continue;
             }
             let pair = if label.to_lowercase() == *form {
