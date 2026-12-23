@@ -1,0 +1,60 @@
+{
+  "title": {
+    "zh": "微软运行库条款",
+    "en": "Microsoft runtime terms",
+    "ja": "Microsoft ランタイムの利用条件",
+    "fr": "Conditions du runtime Microsoft",
+    "es": "Condiciones del entorno de Microsoft",
+    "ko": "Microsoft 런타임 사용 조건"
+  },
+  "action": {
+    "zh": "查看条款",
+    "en": "Review terms",
+    "ja": "条件を確認",
+    "fr": "Lire les conditions",
+    "es": "Ver condiciones",
+    "ko": "약관 보기"
+  },
+  "accept": {
+    "zh": "同意并继续",
+    "en": "Agree and continue",
+    "ja": "同意して続ける",
+    "fr": "Accepter et continuer",
+    "es": "Aceptar y continuar",
+    "ko": "동의하고 계속"
+  },
+  "skip": {
+    "zh": "暂不同意",
+    "en": "Not now",
+    "ja": "今は同意しない",
+    "fr": "Plus tard",
+    "es": "Ahora no",
+    "ko": "나중에"
+  },
+  "intro": {
+    "zh": "首次使用本地模型前，请先阅读并同意。其他截图功能不受影响。",
+    "en": "Review and accept before using the local model. Capture works without it.",
+    "ja": "ローカルモデルの初回利用前に内容を確認して同意してください。同意しなくても撮影できます。",
+    "fr": "À accepter avant la première utilisation du modèle local. La capture reste disponible.",
+    "es": "Acepta las condiciones antes de usar el modelo local. Puedes capturar sin aceptarlas.",
+    "ko": "로컬 모델을 처음 사용하기 전에 약관을 확인하고 동의하세요. 동의하지 않아도 캡처할 수 있습니다."
+  },
+  "error": {
+    "zh": "无法保存选择，请检查数据目录能否写入。",
+    "en": "Could not save your choice. Check that the data folder is writable.",
+    "ja": "同意を保存できません。データフォルダーに書き込めるか確認してください。",
+    "fr": "Impossible d’enregistrer votre choix. Vérifiez les droits d’écriture du dossier de données.",
+    "es": "No se guardó la elección. Comprueba que puedes escribir en la carpeta de datos.",
+    "ko": "선택을 저장하지 못했습니다. 데이터 폴더에 쓸 수 있는지 확인하세요."
+  },
+  "body": {
+    "zh": "仅适用于 VoXnip Agent 随附的 Microsoft Visual C++ 运行库。运行库的权利由微软及其许可方保留，截语的 MIT 许可不适用于这些文件。\n\n你只能将运行库原样用于运行本应用。未经另行授权，不得单独分发、转让、出租、出借、修改或公开提供运行库，不得移除声明、规避技术限制、逆向工程、反编译或反汇编。适用法律或相关开源许可明确允许的情形除外。\n\n如分发本应用，必须原样保留运行库和声明，不得暗示微软背书，并须要求每位下游分发者和外部最终用户同意这些条件。你同意对这些文件遵守下列微软协议中适用于可分发代码的使用、保护和分发限制，保护程度不得低于该协议。\n\n运行库按现状提供。在法律允许的范围内不提供保证。法定权利不受影响。不同意时，请勿使用或再分发这些文件。",
+    "en": "These terms cover only the Microsoft Visual C++ runtime files bundled with VoXnip Agent. Microsoft and its licensors reserve their rights. The VoXnip MIT license does not cover these files.\n\nUse the unmodified files only to run this application. Unless separately authorized, do not distribute them separately, transfer, rent, lend, modify or publish them, remove notices, bypass technical limits, reverse engineer, decompile or disassemble them. Exceptions expressly allowed by applicable law or applicable open-source licenses remain in force.\n\nWhen redistributing this application, preserve the files and notices unchanged, do not suggest Microsoft endorsement, and require every downstream distributor and external end user to agree to these terms. You agree to observe the use, protection and distribution restrictions applicable to Distributable Code in the Microsoft agreement below and to protect these files at least as much as that agreement requires.\n\nThe files are provided as is, without warranties to the extent permitted by law. Statutory rights are unaffected. If you do not agree, do not use or redistribute these files.",
+    "ja": "対象は VoXnip Agent に同梱された Microsoft Visual C++ ランタイムだけです。権利は Microsoft とそのライセンサーに留保され、VoXnip の MIT ライセンスは適用されません。\n\n本アプリの実行に限り、変更せずに使用してください。別途許諾がない限り、単独配布、譲渡、貸与、変更、公開、権利表示の削除、技術的制限の回避、リバースエンジニアリング、逆コンパイル、逆アセンブルは禁止します。適用法令や該当するオープンソースライセンスが明示的に認める場合を除きます。\n\n本アプリの再配布時は、ファイルと権利表示をそのまま保持し、Microsoft の推奨を示唆せず、以降のすべての配布者と外部のエンドユーザーに本条件への同意を求めてください。下記 Microsoft 契約の再頒布可能コードに適用される使用、保護、配布上の制限を守り、同契約と同等以上にファイルを保護することに同意するものとします。\n\nファイルは現状のまま、法律の範囲内で無保証で提供されます。法定の権利には影響しません。同意しない場合は使用、再配布しないでください。",
+    "fr": "Ces conditions visent uniquement les fichiers du runtime Microsoft Visual C++ fournis avec VoXnip Agent. Microsoft et ses concédants en conservent les droits. La licence MIT de VoXnip ne couvre pas ces fichiers.\n\nUtilisez les fichiers intacts uniquement pour exécuter cette application. Sauf autorisation distincte, il est interdit de les distribuer séparément, de les céder, louer, prêter, modifier ou publier, de retirer les mentions, de contourner les limites techniques ou de procéder à une rétro-ingénierie, une décompilation ou un désassemblage. Les exceptions expressément prévues par la loi ou les licences libres applicables restent valables.\n\nSi vous redistribuez cette application, conservez les fichiers et mentions intacts, ne suggérez aucun soutien de Microsoft et exigez que chaque distributeur en aval et utilisateur final externe accepte ces conditions. Vous acceptez les restrictions d’utilisation, de protection et de distribution applicables au code distribuable dans le contrat Microsoft ci-dessous et vous engagez à protéger ces fichiers au moins autant que l’exige ce contrat.\n\nFichiers fournis en l’état, sans garantie dans les limites légales. Vos droits légaux restent intacts. En cas de refus, n’utilisez et ne redistribuez pas ces fichiers.",
+    "es": "Estas condiciones cubren solo los archivos de ejecución de Microsoft Visual C++ incluidos con VoXnip Agent. Microsoft y sus licenciantes se reservan sus derechos. La licencia MIT de VoXnip no cubre estos archivos.\n\nÚsalos sin cambios y solo para ejecutar esta aplicación. Sin autorización adicional, se prohíbe distribuirlos por separado, transferirlos, alquilarlos, prestarlos, modificarlos o publicarlos, retirar avisos, eludir límites técnicos, aplicar ingeniería inversa, descompilar o desensamblar. Se mantienen las excepciones expresamente permitidas por la ley o las licencias de código abierto aplicables.\n\nAl redistribuir esta aplicación, conserva intactos los archivos y avisos, no insinúes el respaldo de Microsoft y exige que todos los distribuidores posteriores y usuarios finales externos acepten estas condiciones. Aceptas cumplir las restricciones de uso, protección y distribución aplicables al código distribuible en el contrato de Microsoft indicado abajo y proteger estos archivos al menos en la medida exigida por dicho contrato.\n\nLos archivos se ofrecen tal cual y sin garantías en la medida permitida por la ley. Tus derechos legales no se ven afectados. Si no aceptas, no uses ni redistribuyas estos archivos.",
+    "ko": "이 약관은 VoXnip Agent에 포함된 Microsoft Visual C++ 런타임 파일에만 적용됩니다. Microsoft와 라이선스 제공자가 권리를 보유하며 VoXnip의 MIT 라이선스는 이 파일에 적용되지 않습니다.\n\n이 앱을 실행할 때만 원본 그대로 사용하세요. 별도 허가 없이 개별 배포, 양도, 대여, 수정, 공개, 권리 표시 제거, 기술적 제한 우회, 역설계, 디컴파일 및 디스어셈블을 할 수 없습니다. 관련 법률이나 오픈 소스 라이선스에서 명시적으로 허용하는 경우는 예외입니다.\n\n앱을 재배포할 때 파일과 권리 표시를 그대로 유지하고 Microsoft의 보증을 암시하지 마세요. 모든 후속 배포자와 외부 최종 사용자가 이 약관에 동의하도록 해야 합니다. 아래 Microsoft 계약에서 배포 가능 코드에 적용되는 사용, 보호, 배포 제한을 준수하고 해당 계약이 요구하는 수준 이상으로 파일을 보호하는 데 동의합니다.\n\n파일은 있는 그대로 제공되며 법이 허용하는 범위에서 보증하지 않습니다. 법적 권리는 영향을 받지 않습니다. 동의하지 않는 경우 파일을 사용하거나 재배포하지 마세요."
+  },
+  "source": "Microsoft Visual Studio Community 2022 §4 · Distributable Code\nhttps://visualstudio.microsoft.com/license-terms/vs2022-ga-community/\nhttps://learn.microsoft.com/visualstudio/releases/2022/redistribution",
+  "files": "msvcp140.dll · vcruntime140.dll · vcruntime140_1.dll"
+}

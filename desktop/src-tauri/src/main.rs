@@ -1,10 +1,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod compact;
+mod component_file;
+mod components;
 mod config;
+mod dialogs;
 mod glass;
+mod handwriting;
+mod markup;
+mod optics;
+mod output;
 mod overlay;
+mod paste;
+mod pin;
+mod plugins;
 mod shortcuts;
 mod system;
+mod updates;
+mod voice;
 
 use config::Config;
 use shortcuts::Shortcuts;
@@ -17,14 +30,25 @@ use std::{
     },
     thread,
 };
+use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
+// Acceptance builds always keep their disposable profile, even with --all-features.
+const PORTABLE: bool = cfg!(all(feature = "portable", not(feature = "acceptance")));
+
+fn portable_data() -> std::io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name("Data"))
+}
+
 struct Desktop {
+    updates: updates::Schedule,
     config: Arc<Mutex<Config>>,
+    material: Arc<glass::Material>,
+    default_folder: String,
     file: PathBuf,
     keys: Mutex<Option<Shortcuts>>,
     trigger: SyncSender<()>,
@@ -55,7 +79,16 @@ fn tray_menu(app: &AppHandle, cfg: &Config) -> tauri::Result<Menu<tauri::Wry>> {
     let settings = MenuItem::with_id(app, "preferences", settings, true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", quit, true, None::<&str>)?;
-    Menu::with_items(app, &[&shot, &settings, &sep, &quit])
+    let close = match cfg.lang() {
+        "zh" => "关闭全部贴图",
+        "ja" => "すべてのピンを閉じる",
+        "ko" => "모든 핀 닫기",
+        "es" => "Cerrar todas las capturas fijadas",
+        "fr" => "Fermer toutes les épingles",
+        _ => "Close all pins",
+    };
+    let pins = MenuItem::with_id(app, "close-pins", close, true, None::<&str>)?;
+    Menu::with_items(app, &[&shot, &settings, &pins, &sep, &quit])
 }
 
 fn open_settings(app: &AppHandle) {
@@ -90,6 +123,7 @@ fn open_settings(app: &AppHandle) {
                 .inner_size(width, height)
                 .min_inner_size(660., 480.)
                 .decorations(false)
+                .disable_drag_drop_handler()
                 .transparent(true)
                 .shadow(false)
                 .resizable(true)
@@ -117,7 +151,7 @@ fn route(app: &AppHandle, cmd: &str) {
     }
 }
 
-// Both tray actions and the Settings button must leave the screen before DwmFlush.
+// All entry points leave Settings before DwmFlush, including global hotkeys.
 fn capture_from_app(app: &AppHandle) -> Result<(), String> {
     let Some(d) = app.try_state::<Desktop>() else {
         return Ok(());
@@ -125,7 +159,9 @@ fn capture_from_app(app: &AppHandle) -> Result<(), String> {
     if let Some(settings) = app.get_webview_window("settings") {
         // Tauri queues destruction. Starting a capture here can freeze the last
         // composited frame of Settings, even after hide() has returned.
-        d.capture_on_close.store(true, Ordering::Release);
+        if d.capture_on_close.swap(true, Ordering::AcqRel) {
+            return Ok(());
+        }
         if let Err(e) = system::hide_for_capture(&settings) {
             d.capture_on_close.store(false, Ordering::Release);
             return Err(e);
@@ -140,17 +176,27 @@ fn capture_from_app(app: &AppHandle) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 struct Initial {
     settings: Config,
+    version: &'static str,
+    pending_version: Option<String>,
+    elevated: Option<bool>,
     default_shortcut: String,
+    default_folder: String,
     system_language: &'static str,
     startup: &'static str,
+    plugins: Vec<voxnip_plugin_host::Info>,
 }
 #[tauri::command]
 fn preferences(d: State<'_, Desktop>) -> Initial {
     Initial {
         settings: d.config.lock().unwrap().clone(),
+        version: env!("CARGO_PKG_VERSION"),
+        pending_version: voxnip_updater::pending_version(),
+        elevated: system::elevated(),
         default_shortcut: Config::default().shortcut,
+        default_folder: d.default_folder.clone(),
         system_language: system::system_language(),
         startup: system::startup_state().unwrap_or("unknown"),
+        plugins: plugins::installed(),
     }
 }
 #[tauri::command]
@@ -183,6 +229,7 @@ fn save_settings(app: AppHandle, d: State<'_, Desktop>, settings: Config) -> Res
         }
         let changed = cur.shortcut != settings.shortcut || cur.language != settings.language;
         cur.clone_from(&settings);
+        d.updates.set(cur.auto_update);
         changed
     };
     if menu_changed {
@@ -254,38 +301,94 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         app.path().app_local_data_dir()?
     };
     let file = base.join("settings.json");
-    let cfg = Config::load(&file)?;
-    #[cfg(feature = "acceptance")]
-    let cfg = Config {
-        additional: vec!["Ctrl + Shift + F9".into()],
-        mouse: [false, false, true],
-        ..cfg
+    let default_folder = if cfg!(feature = "acceptance") {
+        base.join("export")
+    } else if PORTABLE {
+        base.join("Captures")
+    } else {
+        app.path()
+            .picture_dir()
+            .unwrap_or_else(|_| base.clone())
+            .join("VoXnip")
+    }
+    .to_string_lossy()
+    .into_owned();
+    let picture_dir = default_folder.clone();
+    let cfg = if cfg!(feature = "acceptance") {
+        let surface = std::env::var("VOXNIP_TEST_SURFACE").unwrap_or_default();
+        Config {
+            theme: if surface.starts_with("light") {
+                "light"
+            } else {
+                "dark"
+            }
+            .into(),
+            material: if surface.ends_with("solid") {
+                "solid"
+            } else {
+                "auto"
+            }
+            .into(),
+            additional: vec!["Ctrl + Shift + F9".into(), "Alt + S".into()],
+            mouse: [false, false, std::env::var_os("VOXNIP_TEST_CHAT").is_none()],
+            language: "zh".into(),
+            editor: config::editor::Editor {
+                tour_done: true,
+                include_audio: std::env::var_os("VOXNIP_TEST_MEDIA_AUDIO").is_some(),
+                handwriting: match std::env::var("VOXNIP_TEST_INK").as_deref() {
+                    Ok("auto") => config::editor::Handwriting::Auto,
+                    Ok("off") => config::editor::Handwriting::Off,
+                    _ => config::editor::Handwriting::Prompt,
+                },
+                auto_save: std::env::var_os("VOXNIP_TEST_AUTOSAVE").is_some(),
+                ..Default::default()
+            },
+            ..Config::default()
+        }
+    } else {
+        Config::load(&file)?
     };
+    if PORTABLE && !file.exists() {
+        cfg.write(&file)
+            .map_err(|e| format!("无法保存便携版配置，请先解压到可写的文件夹。{e}"))?;
+    }
     let menu = tray_menu(app.handle(), &cfg)?;
+    if cfg.editor.auto_paste {
+        paste::warm_up();
+    }
     let tooltip = format!("VoXnip · {}", cfg.shortcut);
     let config = Arc::new(Mutex::new(cfg.clone()));
     let worker_config = config.clone();
+    let material = Arc::new(glass::Material::default());
+    let capture_material = material.clone();
     // A rendezvous channel cannot queue captures while a selection is active.
     let (trigger, requests) = sync_channel::<()>(0);
     thread::Builder::new()
         .name("selection".into())
         .spawn(move || {
             while requests.recv().is_ok() {
-                let options = worker_config.lock().unwrap().options();
-                unsafe {
-                    windows_sys::Win32::Graphics::Dwm::DwmFlush();
+                let mut options = Config::capture_options(&worker_config);
+                options.glass = capture_material.for_capture(options.glass, system::allow_glass());
+                if options.editor.folder.is_empty() {
+                    options.editor.folder.clone_from(&picture_dir);
                 }
                 if let Err(e) = overlay::capture(options) {
                     system::report(&e)
                 }
             }
         })?;
-    let events = trigger.clone();
+    let events = app.handle().clone();
     let keys = Shortcuts::start(cfg.bindings(), move || {
-        let _ = events.try_send(());
+        // The low-level shortcut callback must return before any WebView or
+        // foreground work. Only the UI thread owns the settings lifecycle.
+        let handle = events.clone();
+        let _ = events.run_on_main_thread(move || route(&handle, "--capture"));
     })?;
     app.manage(Desktop {
+        updates: updates::Schedule::start(cfg.auto_update),
         config,
+        material,
+        default_folder,
         file,
         keys: Mutex::new(Some(keys)),
         trigger,
@@ -300,6 +403,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "shot" => route(app, "--capture"),
             "preferences" => open_settings(app),
+            "close-pins" => pin::close_all(),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -321,23 +425,70 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     route(app.handle(), &cmd);
     Ok(())
 }
+fn desktop_builder() -> tauri::Builder<tauri::Wry> {
+    tauri::Builder::default().device_event_filter(shortcuts::DEVICE_EVENTS)
+}
+
+#[cfg(all(not(feature = "acceptance"), not(debug_assertions)))]
+static CHANNEL: [u8; 27] = if PORTABLE {
+    *b"VoXnip update v1: portable\0"
+} else {
+    *b"VoXnip update v1: desktop\0\0"
+};
+
 fn main() {
-    let result = tauri::Builder::default()
+    voxnip_updater::initialize(
+        env!("CARGO_PKG_VERSION"),
+        PORTABLE,
+        plugins::PUBLIC_KEY.trim(),
+    );
+    #[cfg(all(not(feature = "acceptance"), not(debug_assertions)))]
+    std::hint::black_box(&CHANNEL);
+    let mut context = tauri::generate_context!();
+    if PORTABLE {
+        // Use the executable's native path for both WebView2 and the editable
+        // save location. Canonical paths can include a Windows device prefix.
+        let Ok(data) = portable_data() else {
+            system::report("无法确定便携版所在位置，请先将压缩包完整解压。");
+            return;
+        };
+        context.config_mut().app.app_directories_override =
+            Some(AppDirectoriesOverride::Root(data));
+    }
+    let result = desktop_builder()
+        .manage(components::Installer::default())
+        .manage(voice::TestSession::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             route(app, args.get(1).map_or("", String::as_str))
         }))
         .invoke_handler(tauri::generate_handler![
             preferences,
+            updates::check_updates,
             save_settings,
             set_startup,
             startup_state,
             open_startup_panel,
+            components::components,
+            components::change_voice,
+            plugins::inspect_plugin,
+            plugins::confirm_plugin,
+            plugins::manage_plugin,
+            plugins::configure_plugin,
+            compact::model_action,
+            plugins::distribution::fetch_agent,
+            plugins::distribution::cancel_agent_fetch,
+            voice::voice_devices,
+            voice::voice_test,
+            voice::voice_test_stop,
+            voice::voice_test_cancel,
+            dialogs::choose_folder,
+            dialogs::choose_font,
             glass::set_glass,
             record_shortcut,
             settings_window
         ])
         .setup(setup)
-        .build(tauri::generate_context!());
+        .build(context);
     match result {
         Err(err) => system::report(&err.to_string()),
         Ok(app) => app.run(|app, event| match event {
@@ -357,6 +508,7 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "settings" => {
+                app.state::<voice::TestSession>().cancel();
                 shortcuts::editing(0, None);
                 glass::close();
                 let d = app.state::<Desktop>();
@@ -373,6 +525,8 @@ fn main() {
             } => api.prevent_exit(),
             RunEvent::Exit => {
                 overlay::cancel();
+                pin::close_all();
+                plugins::shutdown();
                 if let Some(d) = app.try_state::<Desktop>() {
                     d.keys.lock().unwrap().take();
                 }

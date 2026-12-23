@@ -25,10 +25,29 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: npm ci --prefix prototype
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cryptography
+      - run: python -m unittest discover -s plugins -p test_pack.py
+      - run: python -B tools/release/test_pack_update.py
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($project in @('plugins/handwriting','plugins/ocr','plugins/qr','plugins/scroll','plugins/pinplus','plugins/qwen','desktop/plugin-host','desktop/media','desktop/updater')) {
+            $manifest = Join-Path $project Cargo.toml
+            cargo fmt --manifest-path $manifest --check
+            cargo clippy --manifest-path $manifest --locked --all-targets --release -- -D warnings
+            cargo test --manifest-path $manifest --locked --release
+          }
+      - run: rustup component add rust-docs
       - run: ./desktop/build.ps1
+      - run: python -B tools/release/test_third_party.py -v
       - run: node prototype/node_modules/playwright-core/cli.js install chromium --only-shell
       - run: node desktop/check-ui.cjs
       - run: cargo fmt --manifest-path desktop/src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path desktop/src-tauri/Cargo.toml --locked --all-targets --all-features --release -- -D warnings
       - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --release --locked
+      - run: ./desktop/build.ps1 -Portable
+      - run: cargo test --manifest-path desktop/src-tauri/Cargo.toml --release --locked --features portable portable_voice_follows_the_executable
       - run: dotnet build desktop/check -c Release -warnaserror

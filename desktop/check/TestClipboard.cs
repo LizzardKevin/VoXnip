@@ -7,6 +7,9 @@ internal sealed class TestClipboard(nint window) : IDisposable
 {
     [DllImport("user32.dll")] static extern bool OpenClipboard(nint owner);
     [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern bool AddClipboardFormatListener(nint owner);
+    [DllImport("user32.dll")] static extern bool RemoveClipboardFormatListener(nint owner);
+    [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint format);
     [DllImport("user32.dll")] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", SetLastError = true)] static extern uint EnumClipboardFormats(uint previous);
@@ -27,12 +30,24 @@ internal sealed class TestClipboard(nint window) : IDisposable
     // annotations. Preserve those blocks byte-for-byte along with Unicode text.
     readonly uint[] browserText = [
         RegisterClipboardFormat("HTML Format"),
+        RegisterClipboardFormat("Chromium Web Custom MIME Data Format"),
         RegisterClipboardFormat("Chromium internal source RFH token"),
         RegisterClipboardFormat("Chromium internal source URL")
     ];
     static readonly string[] ImageFormats = [
-        "application/x-capturer-status", "WeChatScreenshotFormat", "image/png", "image/bmp",
-        "image/jpeg", "image/jpg", "image/pbm", "image/pgm", "image/ppm", "image/webp", "image/xbm", "image/xpm"
+        "application/x-capturer-status",
+        "WeChatScreenshotFormat",
+        "PNG",
+        "image/png",
+        "image/bmp",
+        "image/jpeg",
+        "image/jpg",
+        "image/pbm",
+        "image/pgm",
+        "image/ppm",
+        "image/webp",
+        "image/xbm",
+        "image/xpm"
     ];
     readonly uint[] privacy = [
         RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"),
@@ -45,6 +60,45 @@ internal sealed class TestClipboard(nint window) : IDisposable
     uint ownerFormat;
     public bool CanCopy { get; private set; }
     public bool Unchanged => sequence == GetClipboardSequenceNumber();
+    int readerDelay;
+    Action? duringRead;
+    public bool ReadTestImage { get; private set; }
+
+    public void StartReader(int delay, Action? whileReading = null)
+    {
+        Require(CanCopy && Unchanged && ownerFormat != 0 && AddClipboardFormatListener(window),
+            "不能只读检查本次测试图片");
+        ReadTestImage = false;
+        readerDelay = delay;
+        duringRead = whileReading;
+    }
+
+    public void StopReader()
+    {
+        readerDelay = 0;
+        duringRead = null;
+        Require(RemoveClipboardFormatListener(window), "未能停止验收窗口的图片通知");
+    }
+
+    // Simulate the destination synchronously reading several bitmap formats.
+    // Only inspect the app's tagged synthetic image, never other clipboard data.
+    public void OnClipboardChange()
+    {
+        if (readerDelay == 0 || ReadTestImage || Unchanged || !IsClipboardFormatAvailable(ownerFormat)) return;
+        if (!SpinWait.SpinUntil(() => OpenClipboard(window), 16)) return;
+        try
+        {
+            if (!IsClipboardFormatAvailable(ownerFormat) || !IsClipboardFormatAvailable(Dib)) return;
+            ReadTestImage = GetClipboardData(DibV5) != 0 && GetClipboardData(Bitmap) != 0 &&
+                GetClipboardData(RegisterClipboardFormat("PNG")) != 0;
+            if (ReadTestImage)
+            {
+                duringRead?.Invoke();
+                Thread.Sleep(readerDelay);
+            }
+        }
+        finally { CloseClipboard(); }
+    }
 
     async Task Locked(Action action)
     {
@@ -117,6 +171,100 @@ internal sealed class TestClipboard(nint window) : IDisposable
         Require(ownerFormat != 0, "无法注册测试进程的剪贴板标记");
     }
 
+    public Task VerifyReplay(int pid, Size expected, bool audio) => Locked(() =>
+    {
+        Require(ReadBlock(ownerFormat) is { Length: >= 4 }, "剪贴板不属于本次回放测试");
+        var paths = ReadBlock(15) ?? throw new Failure("没有收到附件文件列表");
+        Require(paths.Length > 24 && BitConverter.ToInt32(paths, 0) == 20 &&
+            BitConverter.ToInt32(paths, 16) == 1, "附件列表格式错误");
+        var files = System.Text.Encoding.Unicode.GetString(paths,20,paths.Length-20).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var root = Path.Combine(Path.GetTempPath(), $"VoXnip-check-{pid}", "export", "VoXnip") + Path.DirectorySeparatorChar;
+        Require(files.Length == 2 && files.All(file => Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase)) &&
+            Path.GetFileName(files[0]) == "screen.png" && Path.GetFileName(files[1]) == "clip.mp4", "附件不是本次的截图和视频");
+        var dir = Path.GetDirectoryName(files[0])!;
+        Require(Path.GetDirectoryName(files[1]) == dir && File.Exists(Path.Combine(dir, "brief.md")) &&
+            File.Exists(Path.Combine(dir, "timeline.json")), "资料和视频未关联");
+        using var png = Image.FromFile(files[0]);
+        var video = File.ReadAllBytes(files[1]);
+        var jpg = File.ReadAllBytes(Path.Combine(dir, "Motion.jpg"));
+        Require(png.Size == expected && video.Length > 64 && jpg.Length > video.Length &&
+            jpg.AsSpan(jpg.Length-video.Length).SequenceEqual(video), "回放不一致或截取范围有误");
+        Require(File.Exists(Path.Combine(dir, "voice.wav")) == audio, "原声开关没有生效");
+        sequence = GetClipboardSequenceNumber();
+        Console.WriteLine("PASS 实况原件与视频一致，草稿附件来自 " + dir);
+    });
+
+    public Task VerifySaved(string path) => Locked(() =>
+    {
+        Require(ReadBlock(ownerFormat) is { Length: >= 4 }, "原图不是验收程序复制的图片");
+        var image = ReadBlock(RegisterClipboardFormat("PNG")) ?? throw new Failure("贴图未复制 PNG");
+        var file = File.ReadAllBytes(path);
+        Require(image.AsSpan().StartsWith(file) && image.Length - file.Length < 16, "保存和复制时图层或编码不一致");
+        sequence = GetClipboardSequenceNumber();
+    });
+
+    public const string NewText = "VoXnip test · 之后复制的内容";
+
+    public async Task CopyNewTestText()
+    {
+        // Replace only the synthetic image this test has already verified.
+        // Retain all private markers so the usual restore path applies on failure.
+        await Locked(() =>
+        {
+            Require(CanCopy && Unchanged && ReadBlock(ownerFormat) is { Length: >= 4 },
+                "没有可替换的本次验收数据，保留剪贴板");
+            var blocks = new Dictionary<uint, nint>();
+            try
+            {
+                foreach (var id in privacy.Prepend(ownerFormat).Append(UnicodeText))
+                {
+                    var bytes = id == UnicodeText ? System.Text.Encoding.Unicode.GetBytes(NewText + "\0") : new byte[4];
+                    var memory = GlobalAlloc(0x42, (nuint)bytes.Length);
+                    Require(memory != 0, "无法准备测试文字");
+                    blocks.Add(id, memory);
+                    var p = GlobalLock(memory);
+                    Require(p != 0, "无法写入测试文字");
+                    try { Marshal.Copy(bytes, 0, p, bytes.Length); }
+                    finally { GlobalUnlock(memory); }
+                }
+                Require(Unchanged && EmptyClipboard(), "测试图片已改变，停止模拟复制");
+                foreach (var id in blocks.Keys.ToArray())
+                {
+                    Require(SetClipboardData(id, blocks[id]) != 0, "无法写入受保护的测试内容");
+                    blocks.Remove(id);
+                }
+            }
+            finally { foreach (var memory in blocks.Values) GlobalFree(memory); }
+        });
+        await VerifyText(NewText);
+    }
+
+    public Task VerifyText(string expected) => Locked(() =>
+    {
+        Require(ReadBlock(ownerFormat) is { Length: >= 4 }, "文本不属于此次测试");
+        var value = ReadBlock(UnicodeText) ?? throw new Failure("未复制文本");
+        Require(System.Text.Encoding.Unicode.GetString(value).TrimEnd('\0') == expected, "剪贴板文本不匹配");
+        Require(!IsClipboardFormatAvailable(Dib) && !IsClipboardFormatAvailable(Bitmap), "复制文本时写入了图片");
+        sequence = GetClipboardSequenceNumber();
+    });
+
+    public Task VerifyVision() => Locked(() =>
+    {
+        Require(ReadBlock(ownerFormat) is { Length: >= 4 }, "结果不属于这次测试");
+        var value = ReadBlock(UnicodeText) ?? throw new Failure("未收到看图结果");
+        var text = System.Text.Encoding.Unicode.GetString(value).TrimEnd('\0');
+        Require(text.Contains('红') && text.Contains('绿') && text.Contains('左') && text.Contains('右'),
+            "描述没有同时包含两个色块及其位置");
+        sequence = GetClipboardSequenceNumber();
+    });
+
+    public Task VerifyAgent() => Locked(() =>
+    {
+        Require(ReadBlock(ownerFormat) is { Length: >= 4 } && IsClipboardFormatAvailable(Dib),
+            "图文草稿没有收到本次截图");
+        sequence = GetClipboardSequenceNumber();
+    });
+
     public Task Verify(Pattern pattern, Rectangle area) => Locked(() =>
     {
         Require(CanCopy && !Unchanged, "截图未写入剪贴板");
@@ -151,6 +299,23 @@ internal sealed class TestClipboard(nint window) : IDisposable
             }
         }
         finally { GlobalUnlock(dib); }
+        var png = ReadBlock(RegisterClipboardFormat("PNG")) ?? throw new Failure("剪贴板没有 PNG 图片");
+        using var stream = new MemoryStream(png, false);
+        using var image = new Bitmap(stream);
+        Require(image.Size == area.Size, "PNG 和 Windows 位图尺寸不一致");
+        var decoded = image.LockBits(new Rectangle(Point.Empty, image.Size),
+            System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            foreach (var screen in pattern.Screens)
+            {
+                var clip = Rectangle.Intersect(screen, area);
+                if (clip.IsEmpty) continue;
+                var first = decoded.Scan0 + (clip.Y - area.Y) * decoded.Stride + (clip.X - area.X) * 4;
+                Require(pattern.Matches(clip, first, decoded.Stride), "PNG 像素与选区不一致");
+            }
+        }
+        finally { image.UnlockBits(decoded); }
     });
 
     public async Task Restore()

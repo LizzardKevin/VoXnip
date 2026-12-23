@@ -1,6 +1,9 @@
 //! A compositor-owned view of the windows behind Settings. No screen copies.
 mod lens;
-use std::cell::RefCell;
+use std::{
+    cell::RefCell,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use windows::{
     core::{Interface, Result},
     System::{DispatcherQueue, DispatcherQueueController},
@@ -27,6 +30,7 @@ thread_local! {
 struct Layer {
     target: DesktopWindowTarget,
     sprite: SpriteVisual,
+    body: SpriteVisual,
     stencil: SpriteVisual,
     aperture: CompositionRoundedRectangleGeometry,
     surface: CompositionVisualSurface,
@@ -63,6 +67,8 @@ impl Layer {
         let interop: ICompositorDesktopInterop = compositor.cast()?;
         let target = unsafe { interop.CreateDesktopWindowTarget(hwnd, false)? };
         let sprite = compositor.CreateSpriteVisual()?;
+        let body = compositor.CreateSpriteVisual()?;
+        sprite.Children()?.InsertAtTop(&body)?;
         let mask = compositor.CreateRoundedRectangleGeometry()?;
         sprite.SetClip(&compositor.CreateGeometricClipWithGeometry(&mask)?)?;
         // This offscreen visual contains only the shape of the lens. The
@@ -83,6 +89,7 @@ impl Layer {
         Ok(Self {
             target,
             sprite,
+            body,
             stencil,
             aperture,
             surface,
@@ -101,11 +108,12 @@ impl Layer {
             X: s.width as f32,
             Y: s.height as f32,
         };
-        let inset = radius * 0.46;
+        let inset = radius * lens::APERTURE_INSET;
         // Rebuild the effect only when crossing to a different scale factor.
         if self.mask.CornerRadius()?.X != radius {
-            let brush = lens::brush(&self.sprite.Compositor()?, &self.surface, radius / 3.)?;
-            self.sprite.SetBrush(&brush)?;
+            let (rim, body) = lens::brushes(&self.sprite.Compositor()?, &self.surface, radius)?;
+            self.sprite.SetBrush(&rim)?;
+            self.body.SetBrush(&body)?;
             self.aperture.SetOffset(Vector2 { X: inset, Y: inset })?;
             self.aperture.SetCornerRadius(Vector2 {
                 X: radius - inset,
@@ -123,6 +131,7 @@ impl Layer {
         self.stencil.SetSize(size)?;
         self.surface.SetSourceSize(size)?;
         self.mask.SetSize(size)?;
+        self.body.SetSize(size)?;
         self.sprite.SetSize(size)
     }
 }
@@ -139,8 +148,35 @@ pub fn resize(window: &tauri::WebviewWindow) {
     });
 }
 
+// Settings can detect a slow compositor before the next capture. Its
+// decision outlives the WebView, but never changes the saved preference.
+#[derive(Default)]
+pub struct Material {
+    fallback: AtomicBool,
+}
+impl Material {
+    fn observe(&self, system_effects: bool, visible: bool) {
+        self.fallback
+            .store(system_effects && !visible, Ordering::Release);
+    }
+    pub fn for_capture(&self, requested: bool, system_effects: bool) -> bool {
+        requested && system_effects && !self.fallback.load(Ordering::Acquire)
+    }
+}
+
 #[tauri::command]
-pub fn set_glass(window: tauri::WebviewWindow, enabled: bool) -> bool {
+pub fn set_glass(
+    window: tauri::WebviewWindow,
+    enabled: bool,
+    desktop: tauri::State<'_, crate::Desktop>,
+) -> bool {
+    let allowed = crate::system::allow_glass();
+    let visible = apply(&window, enabled && allowed);
+    desktop.material.observe(allowed, visible);
+    visible
+}
+
+fn apply(window: &tauri::WebviewWindow, enabled: bool) -> bool {
     LAYER.with(|layer| {
         let mut current = layer.borrow_mut();
         if enabled && current.is_none() {
@@ -158,7 +194,22 @@ pub fn set_glass(window: tauri::WebviewWindow, enabled: bool) -> bool {
         let Some(view) = current.as_ref() else {
             return false;
         };
-        let visible = enabled && view.size(&window).is_ok();
+        let visible = enabled && view.size(window).is_ok();
         view.sprite.SetIsVisible(visible).is_ok() && visible
     })
+}
+
+#[test]
+fn both_surfaces_respect_performance_and_windows_transparency_settings() {
+    let material = Material::default();
+    assert!(material.for_capture(true, true));
+    assert!(!material.for_capture(false, true));
+    assert!(!material.for_capture(true, false));
+    material.observe(true, false);
+    assert!(!material.for_capture(true, true));
+    material.observe(true, true);
+    assert!(material.for_capture(true, true));
+    material.observe(false, false);
+    assert!(!material.for_capture(true, false));
+    assert!(material.for_capture(true, true));
 }

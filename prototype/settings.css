@@ -214,13 +214,12 @@
 .hub-palette .glyph{filter:drop-shadow(0 0 2px #fff9)}
 .reset-ink{font-size:11px;float:right;margin-top:5px;min-height:22px;color:var(--dim)}
 .themes{display:flex;gap:5px;align-items:stretch;justify-content:flex-end;flex-wrap:wrap}
-.themes button{width:68px;flex-direction:column;align-items:center;gap:5px;min-height:61px;padding:6px 0;border:1px solid transparent;box-shadow:none;border-radius:12px;transition:.19s;background:var(--soft);color:var(--brand)}
-.themes button span{font:500 11px/1.1 "Segoe UI",sans-serif;color:var(--fg)}
+.themes button{width:68px;flex-direction:column;align-items:center;gap:5px;min-height:60px;padding:6px 0;border:1px solid transparent;box-shadow:none;border-radius:12px;transition:.19s;background:var(--soft);color:var(--brand)}
+.themes button span{font:500 11px/1.2 "Segoe UI",sans-serif;color:var(--fg)}
 #hub .themes button[aria-pressed=true]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 20%,transparent);color:var(--brand);border-color:var(--brand);background:color-mix(in srgb,var(--brand) 15%,transparent)}
 #hub .themes button[aria-pressed=true] span{font-weight:650}
-/* Light surfaces need saturated mark colors, independent of the soft pen palette.
-   WorkBuddy's two-tone SVG supplies its own green gradient. */
-[data-theme=light] .themes .brand-mark{color:var(--mark)}
+/* Keep the light-surface glyphs independent of the soft pen palette. */
+[data-theme=light] .themes .brand-mark{color:var(--mark);--partner:var(--detail)}
 #hub [data-theme=light] .themes button[aria-pressed=true]{border-color:var(--mark)}
 #hub [data-row=brand]{padding-block:12px}
 #hub .theme-dot{background:var(--brand)}
@@ -357,8 +356,8 @@
 }
 .brand-mark{display:block;color:inherit;line-height:1;font-size:24px}
 .brand-mark svg{height:24px;width:24px;max-width:100%}
-.themes button[title="WeChat"] svg{fill:currentColor}
 .themes button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.themes button span.long-name{font-size:10px}
 #hub .side-rail nav button .glyph,#hub .hub-row .diagram{color:var(--ink-icon)}
 #hub .diagram>svg .lit,#hub .diagram>svg path.lit{stroke:var(--signal)}
 #hub :is(.diagram,.side-rail nav,.tool-glyph) svg:not([fill=currentColor])>:only-child{stroke:url(#icon-split)}

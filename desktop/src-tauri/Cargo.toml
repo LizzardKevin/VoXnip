@@ -1,6 +1,6 @@
 [package]
 name = "voxnip"
-version = "0.2.0"
+version = "0.1.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -8,33 +8,56 @@ description = "VoXnip desktop screen capture for Windows"
 default-run = "voxnip"
 
 [build-dependencies]
+flate2 = "1"
 tauri-build = { version = "2", features = [] }
+resvg = { version = "0.45", default-features = false }
 
 [dependencies]
+voxnip-updater = { path = "../updater" }
+tokio = { version = "1", features = ["time","sync","macros"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn"] }
+voxnip-media = { path = "../media" }
+voxnip-plugin-host = { path = "../plugin-host" }
+flate2 = "1"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-single-instance = "2"
 windows = { version = "0.62", features = [
     "System", "UI_Composition_Desktop", "Win32_System_WinRT_Composition", "Win32_Graphics_Dwm",
-    "Graphics_Effects", "Win32_Graphics_Direct2D_Common", "Win32_System_WinRT_Graphics_Direct2D"
+    "Graphics_Effects", "Win32_Graphics_Direct2D_Common", "Win32_System_WinRT_Graphics_Direct2D",
+    "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant",
+    "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_DirectWrite", "Win32_Media_Audio", "Win32_Devices_FunctionDiscovery", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com_StructuredStorage"
 ] }
 windows-core = "0.62"
 windows-numerics = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+bytemuck = "1"
+png = "0.18"
+unicode-segmentation = "1"
+sha2 = "0.11"
+base64 = "0.22"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_DataExchange",
     "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_System_Threading", "Win32_System_Registry", "Win32_System_SystemInformation",
+    "Win32_System_Threading", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_Storage_Packaging_Appx",
     "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_Security",
-    "Win32_Graphics_Dwm"
+    "Win32_Graphics_Dwm", "Win32_System_RemoteDesktop", "Win32_UI_Controls_Dialogs",
+    "Win32_UI_Input_Ime", "Win32_UI_Accessibility"
 ] }
 
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 acceptance = []
+portable = []
 
 [profile.release]
 strip = true
 opt-level = "s"
+lto = true
+codegen-units = 1

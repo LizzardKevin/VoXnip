@@ -28,6 +28,14 @@ use windows::{
         Compositor,
     },
 };
+// Fractions of the window radius scale both passes with the monitor DPI.
+// Keep the rim within the blurred aperture's tail, even on curved corners.
+// Normalising an empty mask would leave a dark line along the outside.
+pub(super) const APERTURE_INSET: f32 = 0.50;
+const RIM_SIGMA: f32 = 0.23;
+const BODY_SIGMA: f32 = 0.25;
+const FEATHER_SIGMA: f32 = 0.10;
+
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
 struct Effect {
     id: GUID,
@@ -75,29 +83,10 @@ impl IGraphicsEffectD2D1Interop_Impl for Effect_Impl {
     }
 }
 
-pub(super) fn brush(
-    compositor: &Compositor,
-    surface: &CompositionVisualSurface,
-    sigma: f32,
-) -> Result<CompositionEffectBrush> {
-    let color: IGraphicsEffectSource = Effect {
-        id: CLSID_D2D1Saturation,
-        inputs: vec![CompositionEffectSourceParameter::Create(h!("Desktop"))?.cast()?],
-        values: vec![PropertyValue::CreateSingle(1.34)?.cast()?],
-    }
-    .into();
-    let cut: IGraphicsEffectSource = Effect {
-        id: CLSID_D2D1Composite,
-        inputs: vec![
-            CompositionEffectSourceParameter::Create(h!("Mask"))?.cast()?,
-            color,
-        ],
-        values: vec![PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_IN.0 as u32)?.cast()?],
-    }
-    .into();
-    let bend: IGraphicsEffectSource = Effect {
+fn blur(source: IGraphicsEffectSource, sigma: f32) -> Result<IGraphicsEffectSource> {
+    Ok(Effect {
         id: CLSID_D2D1GaussianBlur,
-        inputs: vec![cut],
+        inputs: vec![source],
         values: vec![
             PropertyValue::CreateSingle(sigma)?.cast()?,
             PropertyValue::CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED.0 as u32)?
@@ -105,10 +94,41 @@ pub(super) fn brush(
             PropertyValue::CreateUInt32(D2D1_BORDER_MODE_HARD.0 as u32)?.cast()?,
         ],
     }
+    .into())
+}
+
+fn source_in(
+    below: IGraphicsEffectSource,
+    above: IGraphicsEffectSource,
+) -> Result<IGraphicsEffectSource> {
+    Ok(Effect {
+        id: CLSID_D2D1Composite,
+        inputs: vec![below, above],
+        values: vec![PropertyValue::CreateUInt32(D2D1_COMPOSITE_MODE_SOURCE_IN.0 as u32)?.cast()?],
+    }
+    .into())
+}
+
+pub(super) fn brushes(
+    compositor: &Compositor,
+    surface: &CompositionVisualSurface,
+    radius: f32,
+) -> Result<(CompositionEffectBrush, CompositionEffectBrush)> {
+    let color: IGraphicsEffectSource = Effect {
+        id: CLSID_D2D1Saturation,
+        inputs: vec![CompositionEffectSourceParameter::Create(h!("Desktop"))?.cast()?],
+        values: vec![PropertyValue::CreateSingle(1.56)?.cast()?],
+    }
     .into();
+    // A tighter kernel keeps the bent image legible only in the bevel.
+    // The same inset aperture feathers the transition to the reading area.
+    let aperture: IGraphicsEffectSource =
+        CompositionEffectSourceParameter::Create(h!("Mask"))?.cast()?;
+    let cut = source_in(aperture.clone(), color.clone())?;
+    let bend = blur(cut, radius * RIM_SIGMA)?;
     // In premultiplied mode Direct2D divides RGB by alpha before applying
     // this matrix. Keep that colour and replace the varying coverage with 1.
-    let effect: IGraphicsEffect = Effect {
+    let rim: IGraphicsEffectSource = Effect {
         id: CLSID_D2D1ColorMatrix,
         inputs: vec![bend],
         values: vec![
@@ -122,11 +142,20 @@ pub(super) fn brush(
         ],
     }
     .into();
-    let brush = compositor.CreateEffectFactory(&effect)?.CreateBrush()?;
-    brush.SetSourceParameter(h!("Desktop"), &compositor.CreateHostBackdropBrush()?)?;
-    brush.SetSourceParameter(
-        h!("Mask"),
-        &compositor.CreateSurfaceBrushWithSurface(surface)?,
+    let body = source_in(
+        blur(aperture, radius * FEATHER_SIGMA)?,
+        blur(color, radius * BODY_SIGMA)?,
     )?;
-    Ok(brush)
+    // Windows Composition needs a separate effect factory per host backdrop.
+    let make = |source: IGraphicsEffectSource| -> Result<CompositionEffectBrush> {
+        let effect: IGraphicsEffect = source.cast()?;
+        let brush = compositor.CreateEffectFactory(&effect)?.CreateBrush()?;
+        brush.SetSourceParameter(h!("Desktop"), &compositor.CreateHostBackdropBrush()?)?;
+        brush.SetSourceParameter(
+            h!("Mask"),
+            &compositor.CreateSurfaceBrushWithSurface(surface)?,
+        )?;
+        Ok(brush)
+    };
+    Ok((make(rim)?, make(body)?))
 }

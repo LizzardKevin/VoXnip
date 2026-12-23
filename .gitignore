@@ -5,6 +5,14 @@
 /prototype/node_modules/
 /desktop/dist/
 /desktop/src-tauri/target/
+/plugins/*/target/
+/desktop/media/target/
+/desktop/plugin-host/target/
+*.dpapi
+*.encrypted.pem
+*.pfx
+*.key
+*.vxplugin
 /desktop/src-tauri/gen/
 **/bin/
 **/obj/

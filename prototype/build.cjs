@@ -33,7 +33,7 @@ const panel=require('esbuild').buildSync({
  platform:'browser',jsx:'automatic',minify:true,legalComments:'inline',target:'es2022',
  define:{'process.env.NODE_ENV':'"production"'}
 }).outputFiles[0].text
-const notices=['vendor/liquid-glass','vendor/marks',...['react','react-dom','scheduler','tailwindcss','@ui-sdk/core','@ui-sdk/react'].map(p=>'node_modules/'+p)]
+const notices=['vendor/liquid-glass',...['react','react-dom','scheduler','tailwindcss','@ui-sdk/core','@ui-sdk/react'].map(p=>'node_modules/'+p)]
  .map(dir=>dir+'\n'+read(dir+'/LICENSE')).join('\n')
 require('node:child_process').execFileSync('python',['-X','utf8','../agents/package.py'])
 const packFiles=['VoXnip-Project-Skills','read-motion-photo'].map(n=>fs.readFileSync('../artifacts/'+n+'.zip').toString('base64'))

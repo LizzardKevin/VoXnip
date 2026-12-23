@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pelican Pedal · Offline draft</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f6;color:#1e242c;font:18px "Segoe UI",sans-serif}
+  header,footer,aside,nav div,.row,.caption{display:flex;align-items:center}
+  header{width:660px;margin:auto;height:56px;gap:12px;padding-left:112px}
+  header b{font-size:21px;letter-spacing:-.55px}
+  header i{font-style:normal;font-size:13px;background:#ff6042;border-radius:7px;width:22px;height:22px;display:grid;place-items:center;color:white}
+  small{margin-left:auto;font-size:15px;color:#52606e}
+  main{width:660px;margin:auto;overflow:hidden;height:374px;box-shadow:0 5px 18px #19334614}
+  main svg{display:block;width:100%;height:auto;margin-top:-11px}
+  section{margin:18px auto 0;width:660px;background:white;border:1px solid #c5ced7;border-radius:20px;box-shadow:0 2px 8px #18293c08;padding:16px 22px}
+  footer{height:32px;gap:8px;font-size:17px;font-weight:600;margin-bottom:9px}
+  footer small{font-weight:400}
+  input,textarea{display:block;width:100%;border:0;background:transparent;outline:none;color:inherit;font:19px/1.4 "Segoe UI",sans-serif;resize:none;padding:0}
+  input{height:35px}
+  aside{gap:14px;margin:0 0 9px}
+  figure{margin:0;overflow:hidden;border-radius:13px;flex:1}
+  figure img,figure video{display:block;width:100%;object-fit:cover}
+  figcaption{padding:6px 11px;font-size:15px;font-weight:600;background:#f3f6fa}
+  figcaption span{float:right;font-weight:400;color:#556373}
+  aside:empty,textarea,[hidden],body.full main,body:not(.agent) :is(nav,.thread,.row,.branch),.agent :is(header i,footer,main){display:none}
+  body.full section{margin-top:4px}
+  body.full figure:only-child img{height:347px;object-fit:contain}
+  .agent{background:#212121;color:#eee;padding-left:206px}
+  nav{position:fixed;inset:0 auto 0 0;width:206px;padding:12px;background:#171717;color:#eee;font-size:15px}
+  nav div{height:41px;gap:10px;padding:0 10px}
+  nav div:first-child{height:38px;margin-bottom:10px}
+  nav .project{margin:4px 0 2px;background:#303030;border-radius:10px;font-weight:500}
+  nav .child{margin-left:18px;padding-left:18px;border-left:1px solid #444;color:#c6c6c6}
+  nav small{display:block;margin:15px 10px 6px;font-size:13px;color:#9f9f9f}
+  nav .placeholder{height:29px}
+  .placeholder::before{content:"";height:6px;width:var(--line);border-radius:5px;background:#434344}
+  .placeholder.folder{color:#79797e;height:36px;flex-direction:row-reverse;justify-content:flex-end}
+  .identity{position:absolute;inset:auto 12px 9px;padding:0 5px;height:48px;border-top:1px solid #ffffff12;color:#bfbfc3}
+  .identity b{display:grid;place-items:center;width:24px;height:24px;background:#db81b3;color:white;font-size:12px;border-radius:50%}
+  .meter{height:23px;width:23px;border-radius:50%;background:conic-gradient(#ceced0 38%,#505054 0);margin-left:auto;display:grid;place-items:center}
+  .meter::before,.meter::after{content:"";grid-area:1/1}
+  .meter::before{width:19px;height:19px;border-radius:50%;background:#171717}
+  .meter::after{width:7px;height:7px;transform:rotate(45deg);background:#7c7c81}
+  .identity svg{color:#a6a6aa}
+  .agent .branch{margin-left:auto;display:flex;align-items:center;gap:7px;color:#bcbcc1;font-size:15px}
+  .agent .brand{font-size:19px;letter-spacing:-.5px}
+  .agent .brand svg{width:24px;height:24px}
+  .agent figure:has(video){position:relative}
+  .progress{position:absolute;bottom:32px;left:0;right:0;height:3px;background:#15151580}
+  .progress::after{content:"";display:block;height:100%;width:var(--played,0%);background:#fff}
+  .agent svg{width:20px;height:20px;flex:none}
+  .agent header{padding:0 23px;width:auto;height:62px;gap:10px;border-bottom:1px solid #ffffff12}
+  .agent header b{font-size:20px}
+  .agent header small{display:none}
+  .model{margin-left:auto;display:flex;align-items:center;gap:3px;font-size:16px;color:#c6c6c6}
+  .thread{width:694px;margin:20px auto}
+  .bubble{max-width:max-content;background:#303030;border-radius:22px;padding:12px 19px;margin-left:auto}
+  .caption{gap:10px;margin-top:22px;font-weight:600}
+  .caption svg{width:24px;height:24px}
+  .preview{display:block;width:344px;margin-top:14px;border-radius:13px}
+  .agent section{width:704px;position:absolute;bottom:19px;left:251px;background:#303030;border-color:#434343;border-radius:26px;padding:14px 19px 10px;box-shadow:0 5px 10px #1114}
+  .agent .row{font-size:15px;gap:10px;color:#c3c3c3;margin-top:8px;height:40px}
+  .row b,.row em{display:grid;place-items:center;width:35px;height:35px;border-radius:50%;border:1px solid #575757;color:white}
+  .row em{color:#131313;background:#f7f7f7;border:none}
+  .agent input,.agent textarea{font-size:18px;height:28px;line-height:28px}
+  .agent.full textarea{display:block;height:32px;overflow:hidden}
+  .agent.full .preview{display:none}
+  .agent figure{background:#232323;border:1px solid #565656}
+  .agent figure :is(img,video){height:183px;object-fit:contain}
+  .agent figcaption{background:transparent;color:#f2f2f2}
+  .agent figcaption span{color:#bcbcbc}
+  .agent.full aside{margin-bottom:10px}
+  .agent.full .caption{display:none}
+</style>
+<nav>
+  <div class="brand"><i data-icon="bubble"></i><strong>ChatGTP</strong></div>
+  <div><i data-icon="new"></i>New chat</div>
+  <div><i data-icon="search"></i>Search chats</div>
+  <div><i data-icon="code"></i>Coding agent</div>
+  <small>Projects</small>
+  <div class="project"><i data-icon="folder"></i>Pelican Pedal</div>
+  <div class="child">Cycling pose</div>
+  <div class="child placeholder" style="--line:77%"></div>
+  <div class="child placeholder" style="--line:57%"></div>
+  <div class="child placeholder" style="--line:68%"></div>
+  <div class="child placeholder" style="--line:48%"></div>
+  <div class="child placeholder" style="--line:73%"></div>
+  <div class="placeholder folder" style="--line:58%"><i data-icon="folder"></i></div>
+  <div class="placeholder folder" style="--line:45%"><i data-icon="folder"></i></div>
+  <div class="identity"><b>A</b>account<span class="meter" aria-label="Usage"></span><i data-icon="gear"></i></div>
+</nav>
+<header>
+  <i>▶</i><b>Pelican Pedal</b>
+  <span class="branch"><i data-icon="branch"></i>pelican-pedal / main<i data-icon="down"></i></span>
+  <small>Illustration &nbsp; / &nbsp; 01</small>
+</header>
+<main></main>
+<div class="thread">
+  <div class="bubble">Can we fine-tune the pelican’s riding pose?</div>
+  <div class="caption"><i data-icon="bubble"></i>ChatGTP</div>
+  <img class="preview" alt="Pelican Pedal" src="../pelican.svg">
+</div>
+<section>
+  <footer>Team chat<small>Draft &nbsp; · &nbsp; Not sent</small></footer>
+  <aside></aside>
+  <input aria-label="Original draft" value="Could we make the red cap a little bigger?">
+  <textarea aria-label="Imported notes"></textarea>
+  <input type="file" hidden multiple>
+  <div class="row"><b><i data-icon="plus"></i></b><i data-icon="code"></i>Code <i data-icon="down"></i> <i data-icon="folder"></i>pelican-pedal <i data-icon="down"></i><span class="model">GTP-6.X Cosmos HIGH <i data-icon="down"></i></span><em><i data-icon="up"></i></em></div>
+</section>
+<script>
+const icons={
+  bubble:'M6 3h12q3 0 3 3v9q0 3-3 3h-7l-5 4v-4q-3 0-3-3V6q0-3 3-3Zm2 5 3 3-3 3m5-1h3',
+  gear:'M10 2h4l.6 2.3 2 .9L19 4l2 3-1.7 2 .7 2 2 1v3l-2.7.4-.9 1.8.6 2.3-3 1.8-1.7-1.7-2 .3-1.5 2.1-3.1-1.2.2-2.6-1.7-1.4-2.3.2-1.4-3 2.1-1.5.1-2.2-1.9-1.9 1.7-3 2.6.6 1.8-1.1ZM15.3 12a3.3 3.3 0 1 1-6.6 0 3.3 3.3 0 1 1 6.6 0',
+  new:'M13 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M9 15l1-4 9-9 3 3-9 9z',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+  code:'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+  folder:'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  branch:'M8 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 19a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 5a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 7v10M18 7q0 7-6 7t-6 3',
+  down:'M7 10l5 5 5-5',up:'M12 20V4m-7 7 7-7 7 7',plus:'M12 4v16M4 12h16'
+}
+for(const i of document.querySelectorAll('[data-icon]')){
+  const key=i.dataset.icon
+  i.outerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[key]+'"/></svg>'
+}
+const original=document.querySelector('input'), field=document.querySelector('textarea')
+if(location.hash==='#assistant'){
+  document.body.classList.add('agent')
+  original.value='One more detail for Pelican Pedal.'
+}
+original.focus()
+original.setSelectionRange(original.value.length,original.value.length)
+document.querySelector('[type=file]').onchange=async e=>{
+  const files=Array.from(e.target.files)
+  const notes=files.find(f=>f.type==='text/plain')
+  for(const file of files.filter(f=>f!==notes)){
+    const fig=document.createElement('figure'),video=file.type==='video/mp4'
+    const el=document.createElement(video?'video':'img'),caption=document.createElement('figcaption')
+    el.src=URL.createObjectURL(file)
+    caption.textContent=file.name
+    const text=document.createElement('span')
+    text.textContent=video?'Replay':'Final image'
+    caption.append(text)
+    fig.append(el,caption)
+    if(video){
+      el.muted=true
+      const bar=document.createElement('div')
+      bar.className='progress'
+      fig.append(bar)
+      text.textContent='▶  Replay'
+    }
+    document.querySelector('aside').append(fig)
+  }
+  if(notes) field.value=await notes.text()
+  document.body.classList.add('full')
+  if(notes) field.focus()
+  else original.focus()
+}
+</script>
+</html>

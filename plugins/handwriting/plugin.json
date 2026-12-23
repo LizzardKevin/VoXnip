@@ -1,0 +1,79 @@
+{
+  "format": 2,
+  "id": "org.voxnip.handwriting",
+  "name": {
+    "zh": "画笔手写识别",
+    "en": "Handwriting recognition",
+    "fr": "Reconnaissance manuscrite",
+    "ja": "ペンの手書き認識",
+    "es": "Reconocimiento de escritura",
+    "ko": "펜 필기 인식"
+  },
+  "version": "0.1.0",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.0",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-handwriting.exe",
+  "capability": "handwriting",
+  "protocol": "strokes/1",
+  "access": [
+    "ink.strokes"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": {
+        "zh": "手写转换方式",
+        "en": "Handwriting conversion",
+        "fr": "Conversion de l’écriture",
+        "ja": "手書きの変換",
+        "es": "Conversión de escritura",
+        "ko": "필기 변환"
+      },
+      "default": "prompt",
+      "options": [
+        {
+          "value": "prompt",
+          "label": {
+            "zh": "识别后提示",
+            "en": "Ask after recognition",
+            "fr": "Demander après détection",
+            "ja": "認識後に確認",
+            "es": "Preguntar al reconocer",
+            "ko": "인식 후 묻기"
+          }
+        },
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动转换",
+            "en": "Convert automatically",
+            "fr": "Conversion automatique",
+            "ja": "自動変換",
+            "es": "Conversión automática",
+            "ko": "자동 변환"
+          }
+        },
+        {
+          "value": "off",
+          "label": {
+            "zh": "关闭",
+            "en": "Off",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "es": "Desactivado",
+            "ko": "끄기"
+          }
+        }
+      ]
+    }
+  ]
+}

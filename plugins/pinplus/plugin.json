@@ -1,0 +1,79 @@
+{
+  "format": 2,
+  "id": "org.voxnip.pinplus",
+  "name": {
+    "zh": "贴图增强",
+    "en": "Pin controls",
+    "fr": "Options des épingles",
+    "ja": "ピン留めの拡張",
+    "es": "Controles de fijación",
+    "ko": "고정 이미지 제어"
+  },
+  "version": "0.1.0",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.0",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-pinplus.exe",
+  "capability": "pinPlus",
+  "protocol": "pin-window/1",
+  "access": [
+    "pin.window"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "step",
+      "type": "choice",
+      "label": {
+        "zh": "每次调整不透明度",
+        "en": "Opacity step",
+        "fr": "Pas d’opacité",
+        "ja": "不透明度の調整幅",
+        "es": "Paso de opacidad",
+        "ko": "불투명도 조절 단위"
+      },
+      "default": "10",
+      "options": [
+        {
+          "value": "5",
+          "label": {
+            "zh": "5%",
+            "en": "5%",
+            "fr": "5%",
+            "ja": "5%",
+            "es": "5%",
+            "ko": "5%"
+          }
+        },
+        {
+          "value": "10",
+          "label": {
+            "zh": "10%",
+            "en": "10%",
+            "fr": "10%",
+            "ja": "10%",
+            "es": "10%",
+            "ko": "10%"
+          }
+        },
+        {
+          "value": "20",
+          "label": {
+            "zh": "20%",
+            "en": "20%",
+            "fr": "20%",
+            "ja": "20%",
+            "es": "20%",
+            "ko": "20%"
+          }
+        }
+      ]
+    }
+  ]
+}

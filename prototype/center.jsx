@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useLayoutEffect,useRef,useMemo} from 'react'
-import {catalog,rows,themes,packages,lightInk} from './catalog'
+import {catalog,rows,themes,themeKeywords,packages,lightInk} from './catalog'
 import {languages,localeOf,tr} from './locale'
 import {Store,statusName} from './extensions'
 import {resetFolder} from './folder'
@@ -112,7 +112,7 @@ export function Center({api,defaults,model,store}){
  const indexed=catalog.map(cat=>cat.name==='插件'?{...cat,groups:packages.map(p=>({title:p.name,rows:[{id:p.id+'Link',kind:'pluginLink',label:p.name,opts:p.groups.flatMap(g=>g.rows.map(r=>r.label)),icon:p.icon,hint:p.desc}]}))}:cat)
  const sections=term?indexed.flatMap(cat=>cat.groups.map(g=>({
   title:t(cat.name)+' / '+t(g.title),rows:g.rows.filter(r=>
-   [cat.name,g.title,r.label,r.hint,...r.opts,...(r.kind==='themes'?Object.keys(themes):[])].flatMap(s=>[s,t(s)]).join(' ').toLowerCase().includes(term))
+   [cat.name,g.title,r.label,r.hint,...r.opts,...(r.kind==='themes'?themeKeywords:[])].flatMap(s=>[s,t(s)]).join(' ').toLowerCase().includes(term))
  })).filter(g=>g.rows.length)):tab.groups
  function say(s){
   clearTimeout(timer.current);notify(t(s));timer.current=setTimeout(()=>notify(''),2600)

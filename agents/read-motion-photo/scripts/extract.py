@@ -111,6 +111,11 @@ def extract(source, folder):
              + ("[声音](audio.wav)" if audio else "无音轨"), "",
              "[标注数据](timeline.json) · [带时间的文字](transcript.txt)", ""]
     transcript = []
+    if audio and entries and all(e.get("source") == "example-text" and
+                                 e.get("audio") == "synthetic-tone" for e in entries):
+        note = "文件标明这是标注示例。声音为合成提示音，文字为预写内容，未经语音转写。"
+        lines += [note, ""]
+        transcript.append(note)
     frames = folder / "frames"
     frames.mkdir()
     if entries:

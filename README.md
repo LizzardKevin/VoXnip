@@ -1,48 +1,133 @@
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="brand/VoXnip-dark.svg">
-  <img src="brand/VoXnip.svg" width="360" alt="VoXnip 截语">
+  <img src="brand/VoXnip.svg" width="300" alt="VoXnip">
 </picture>
 
-# VoXnip 截语
+# Capture, annotate, and ask for changes
 
-免登录的 Windows 桌面截图工具。按下 **Alt+A**，框选后双击即可复制。项目正逐步加入原位标注、语音配图和面向编程助手的图文反馈。
+VoXnip is a lightweight screenshot framework designed to replace the Windows Snipping Tool.
 
-## 现在可以用什么
+As voice input becomes a natural part of everyday work, I’ve been experimenting with ways to bring transcription into the screenshot editor.
 
-当前桌面版处于 M2 阶段。打开 `VoXnip.exe` 进入设置中心，关闭设置后仍可从托盘或快捷键截图。
+Ever kept WeChat open just to take screenshots because the Windows tool gets in your way? Even in WeChat, it’s easy to move a pen stroke by accident. Worse, the editor can close unexpectedly and take all your carefully placed notes with it.
 
-| 想做什么 | 操作 |
+That’s why I’m building VoXnip. I want a single tool that stays light in the background, looks good, and makes everyday captures easy. Plugins and small local models give me room to explore what else it could do.
+
+**0.1.0 · Windows 11 x64 · Portable**  No sign-in. Runs as a standard user. The settings window requires Microsoft Edge WebView2.
+
+| Download | What’s included |
 | --- | --- |
-| 开始截图 | 按 Alt+A 或单击托盘图标，可另设两个组合键和鼠标侧键 |
-| 复制选区 | 拖动框选，在选区内双击，或按 Enter |
-| 直接复制全屏 | 进入截图后，在尚未框选时双击 |
-| 取消 | 按 Esc，保留原剪贴板 |
-| 调整或退出 | 右键单击托盘图标 |
+| [Portable ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.0/VoXnip-0.1.0-windows-x64-portable.zip) · ~4 MB | Capture, annotate, copy, save, pin and replay. No plugins or models required. |
+| [Portable ZIP with Agent](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.0/VoXnip-0.1.0-windows-x64-portable-with-Agent.zip) · ~51 MB | Everything in the base edition, plus experimental local text and image analysis. The signed Agent plugin is already enabled. Download the model files separately (about 3.41 GB) before your first AI task. |
 
-运行时可分别接管 Print Screen 和 Win+Shift+S。退出后解除接管。登录自启默认关闭。截图窗口由 Windows 原生代码绘制，设置中心使用 Tauri 和 React。
+Extract the entire ZIP into a new folder you can write to, then double-click `VoXnip.exe`. If you chose the Agent edition, keep the included `Data` folder. Install transcription and other optional plugins separately as you need them. [Release notes](docs/release-0.1.0.md) · [Changelog](CHANGELOG.md)
 
-## 从源码构建
+## 01 · Capture and annotate a screenshot
 
-在 Windows 上准备 PowerShell 7.3 或以上、Node.js 24 与 npm、Rust 稳定版（MSVC）、Visual Studio C++ 构建工具、Windows SDK 和 WebView2。进入项目根目录执行以下命令。
+“Could we make the pelican’s red cap a little bigger?” When the pelican pedals into position, press **Alt+A** to freeze the frame. Select the illustration and draw an arrow pointing to the cap. To quickly capture a whole window or an individual control, hold **Alt** while selecting and let VoXnip snap to it.
 
-```powershell
-./desktop/build.ps1
-```
+![Alt+A freezes the cycling pelican. An arrow points to the red cap, and one screenshot joins the existing chat draft](docs/media/capture.gif)
+<details>
+<summary>See the arrow pointing to the red cap</summary>
 
-桌面程序输出到 `artifacts/M2/VoXnip.exe`。构建脚本会安装前端依赖，首次构建需要联网。测试步骤见 [Windows 检查](.github/workflows/checks.yml)。
+![See the arrow pointing to the red cap](docs/media/capture.png)
 
-[开发路线](ROADMAP.md) 列出了后续版本和验收要求。`desktop/` 是当前桌面程序，`prototype/` 包含界面原型和共用组件。`src/`、`speech/`、`motion/` 和 `agents/` 分别保留早期 Windows 验证程序、离线转写、实况截图样片生成和读取工具。这些验证功能尚未全部接入桌面版。
+</details>
 
-## 研究参考
+## 02 · Type or dictate your notes
 
-以下项目仅用于产品调研和交互对照。VoXnip 没有将它们的源码或可执行文件随仓库分发，也不依赖它们运行。本地 `ref/` 目录不参与构建。
+Draw a circle or place a numbered marker. Depending on the mode you chose, VoXnip opens a text box or starts transcribing your voice. You can go straight from marking a spot to explaining it without switching tools. Each note stays the same color as its marker. Press Play to see the annotations in the order you added them.
 
-- [RustPin](https://github.com/just4pepsi/RustPin) · 选区工具栏、贴图编辑和设置中心的操作衔接。
-- [AirSnip 轻截](https://github.com/bd-dxg/airsnip) · 鼠标侧键、工具栏精简和登录自启状态。
-- [Snippy 0.1.2](https://github.com/copypastedusername/snippy/releases/tag/v0.1.2) · 快捷键接管、选区吸附、连续截图和多屏唤醒处理。
+For voice input, install SenseVoice under **Plugins → Add component** or import the speech component offline. Right-click the pen or number tool, or click the small triangle beside it, to switch between text and voice. You can type directly into the text box without installing transcription.
 
-## 许可与来源
+![A circle and number link the spoken comments to the ride title and sign-up button, then the annotations replay](docs/media/voice.gif)
+<details>
+<summary>See both markers and their matching comments</summary>
 
-VoXnip 自有代码使用 [MIT 许可证](LICENSE)。实际采用的第三方组件和标识保留各自的许可及权利声明，包括 [Liquid Glass 的来源](prototype/vendor/liquid-glass/UPSTREAM)与[许可](prototype/vendor/liquid-glass/LICENSE)、[主题图标来源](prototype/vendor/marks/SOURCES)与[许可](prototype/vendor/marks/LICENSE)。主题名称和标识仅用于识别对应主题。
+![See both markers and their matching comments](docs/media/voice.png)
 
-[VoXnip 标志与字标](brand/) 使用矢量路径绘制，中文字形基于 [Noto Sans SC](https://github.com/notofonts/noto-cjk)。
+</details>
+
+## 03 · Give a coding assistant your screenshot, replay, and notes
+
+Click in your coding assistant’s message box, then capture and annotate the image in VoXnip. Click **Live** to add the final PNG, an MP4 replay, and editable notes to the same draft. You can adjust this behavior in Settings.
+
+Attachment support and automatic pasting vary by app. In my tests, VoXnip pasted annotated images directly into the message box in ChatGPT, OpenCode, and WeChat.
+
+![The simulated ChatGTP coding assistant keeps the original draft, adds the pelican image and replay, and lets you add “Keep the cap.”](docs/media/draft.gif)
+<details>
+<summary>See the attachments and editable text</summary>
+
+![See the attachments and editable text](docs/media/draft.png)
+
+</details>
+
+## 04 · Customize your tools
+
+Do you usually draw freehand or circle a detail and explain it? To start with voice annotations, open **Annotation & tools**, click the arrow beside the pen, and choose **Circle & speak**. Drag the pen to the first slot and release the mouse button. Press Esc to cancel a drag. On your next capture, press P to start circling.
+
+Some tools offer plain, text, and voice modes. Arrows can be straight or have multiple segments. Your defaults also apply when you use a shortcut or reopen a pinned image for editing. A temporary switch during a capture affects only that edit.
+
+![Select Circle & speak, move it to the first slot, then capture the cycling pelican with the new default](docs/media/tools.gif)
+<details>
+<summary>See the pen mode menu</summary>
+
+![See the pen mode menu](docs/media/tools.png)
+
+</details>
+
+## 05 · Small local model · Experimental
+
+**I’m still exploring how a small local model can help with screenshots. It can make mistakes when shortening text or analyzing a selection. Please check the result.**
+
+The Agent edition gives you access to **Agent settings** on first launch. Choose **Review terms** and accept the Microsoft runtime terms before using the local model. Click **Download model** to get the Qwen3.5-4B text model and vision adapter. Once the files are verified, the bundled llama.cpp engine runs them on your computer. It uses the GPU by default. If you run into compatibility issues, turn on **Use CPU only**. The first load can take a while.
+
+It’s easy to say more than you meant to when dictating. Those extra details can give an agent useful context and make for a better prompt. A teammate reading a screenshot may just want the gist.
+
+**Compact replaces all the text in the box**, even if you’ve selected only a few words. With animations on, the new text is briefly highlighted. Press Ctrl+Z to undo the change or Esc to cancel while it’s running.
+
+Text-only tasks don’t read your screenshot. The local model sees an image only when you choose **Describe selection** and confirm. It receives just the selected area, with annotations and redactions already applied. I’m still testing how useful this is in practice.
+
+![Compact shortens the whole note about the pelican stopping for ducklings, then one undo restores it](docs/media/compact.gif)
+<details>
+<summary>See the shortened ride notes</summary>
+
+![See the shortened ride notes](docs/media/compact.png)
+
+</details>
+
+## 06 · Extend VoXnip with plugins
+
+We use plugins to keep the basic screenshot tool lightweight. To select an area, annotate it, and copy it, just unzip VoXnip. Install extras like text recognition and scrolling capture when you need them.
+
+If you have a trusted `.vxplugin` file, go to **Plugins → Import plugin**. Handwriting recognition, text recognition, QR code scanning, scrolling capture, and extra pin controls are separate plugins. You can also ask your coding agent to build a plugin for your own workflow. Basic pinning, annotation replay, and Motion Photo export are built in. [Plugin format and publisher verification](plugins/README.md)
+
+![Select PELICAN 2048 on the rider card. The action changes to Copy text](docs/media/ocr.gif)
+<details>
+<summary>See the highlighted rider number</summary>
+
+![See the highlighted rider number](docs/media/ocr.png)
+
+</details>
+
+**Want to add Agent to the base edition?** Extract a fresh copy of the Agent ZIP and import `Data/plugins/org.voxnip.qwen/agent3-0.1.0/.approved.vxplugin`. Online installation requires a stable GitHub release with the plugin attached separately. If only the two ZIPs are available, use the local import method above.
+
+## Everyday controls
+
+| Task | How |
+| --- | --- |
+| Start and select | Alt+A, plus up to two custom shortcuts. Toggle Print Screen and Win+Shift+S separately. Hold Alt to snap, Shift to constrain proportions. Arrow keys move 1 pixel, Ctrl+arrow moves 10. |
+| Add text | Click once to type freely and choose your own font size. Drag out a box to have the text wrap and resize to fit. Enter starts a new line. Esc or Ctrl+Enter finishes editing. |
+| Revise | Ctrl+Z undoes. Ctrl+Y or Ctrl+Shift+Z redoes. Hold Space to hide the toolbar. |
+| Sample and pin | Press C before selection to copy a color. Pin the image, scroll to zoom and press E to edit again. |
+| Finish | Ctrl+C copies the image or the selected recognition result. Ctrl+S saves. Esc exits the current tool or editor before cancelling the capture. |
+
+## Before you start
+
+- **Drafts and privacy** · In WeChat, VoXnip only tries to paste images. In some WeChat 4.2 windows, it checks the appearance of the input area and the caret locally without reading the conversation. Switching fields, using a password box or terminal, or running the two apps at different privilege levels can prevent pasting. If you copy something else in the meantime, VoXnip preserves the newer clipboard item. Cover sensitive details with a solid, opaque fill and check the result before sharing.
+- **Replay and audio** · VoXnip rebuilds the replay from the annotations you keep. Redactions apply from the first frame. Replay requires Windows media components. Right-click Play to save a Motion Photo. Some viewers show only the JPEG cover. Original audio is off by default. If you enable **Include voice in replay**, editing the transcript won’t change the recording. [Read a Motion Photo](agents/read-motion-photo/SKILL.md)
+- **Moving and updating** · When upgrading, quit VoXnip and make a backup first. Keep your existing `Data` folder and avoid overwriting its settings, models, and plugins. Screenshots default to `Data/Captures`. Launch at sign-in and automatic updates are off by default. Quitting releases the shortcuts. The updater checks only stable releases with matching signed files and skips prereleases. Signatures let you verify the source and integrity of a plugin. Only run plugins you trust.
+- **Themes and licenses** · All six theme icons are original. Product names identify color inspiration only and imply no affiliation or endorsement. See `THIRD-PARTY-NOTICES.txt` in the ZIP. Use or redistribution of the Microsoft runtime in Agent requires agreement to `AGENT-TERMS.txt`. The base ZIP omits these files.
+- **Credits** · [MIT license](LICENSE) · [Build from source](docs/build.md) · [Roadmap](ROADMAP.md). Interaction references include [RustPin](https://github.com/just4pepsi/RustPin), [AirSnip](https://github.com/bd-dxg/airsnip) and [Snippy](https://github.com/copypastedusername/snippy). [Liquid Glass](prototype/vendor/liquid-glass/UPSTREAM), [Noto Sans SC](https://github.com/notofonts/noto-cjk) and other components retain their respective licenses.

@@ -17,6 +17,12 @@ fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain([0]).collect()
 }
 
+/// The canvas and pin use single-letter commands. Only the edit control
+/// inside them should convert those letters to VK_PROCESSKEY.
+pub unsafe fn canvas_keyboard(hwnd: windows_sys::Win32::Foundation::HWND) {
+    windows_sys::Win32::UI::Input::Ime::ImmAssociateContext(hwnd, null_mut());
+}
+
 // WebView2 may leave a square resize grip outside the transparent CSS corners.
 // Clip the HWND too, leaving the final antialiased edge to the web view.
 pub fn round_settings(window: &tauri::WebviewWindow) {
@@ -99,6 +105,32 @@ pub fn system_language() -> &'static str {
     }
 }
 
+/// Report the current process token, not membership of the Administrators group.
+pub fn elevated() -> Option<bool> {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    let mut info = TOKEN_ELEVATION::default();
+    let mut len = 0;
+    let mut token = null_mut();
+    unsafe {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return None;
+        }
+        let ok = GetTokenInformation(
+            token,
+            TokenElevation,
+            (&mut info as *mut TOKEN_ELEVATION).cast(),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        (ok != 0).then_some(info.TokenIsElevated != 0)
+    }
+}
+
 fn read(key: &str, name: &str, flags: u32) -> Result<Option<Vec<u8>>, String> {
     let mut data = vec![0u8; 4096];
     let mut len = data.len() as u32;
@@ -123,12 +155,37 @@ fn read(key: &str, name: &str, flags: u32) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-pub fn dark() -> bool {
+fn preference_off(name: &str) -> bool {
     let key = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-    read(key, "AppsUseLightTheme", RRF_RT_REG_DWORD)
+    read(key, name, RRF_RT_REG_DWORD)
         .ok()
         .flatten()
         .is_some_and(|v| v == [0u8; 4])
+}
+
+pub fn dark() -> bool {
+    preference_off("AppsUseLightTheme")
+}
+
+pub fn allow_glass() -> bool {
+    use windows_sys::Win32::UI::{
+        Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW},
+        WindowsAndMessaging::{SystemParametersInfoW, SPI_GETHIGHCONTRAST},
+    };
+    let mut contrast = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    let queried = unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            contrast.cbSize,
+            (&mut contrast as *mut HIGHCONTRASTW).cast(),
+            0,
+        )
+    };
+    !(queried != 0 && contrast.dwFlags & HCF_HIGHCONTRASTON != 0
+        || preference_off("EnableTransparency"))
 }
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -232,6 +289,11 @@ pub fn open_startup_panel() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn process_token_is_queryable() {
+        assert!(elevated().is_some());
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+    }
     #[test]
     fn register_read_and_remove_in_isolated_keys() {
         let id = std::process::id();

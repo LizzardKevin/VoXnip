@@ -1,0 +1,19 @@
+[package]
+name = "voxnip-plugin-host"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+ed25519-dalek = { version = "3", default-features = false }
+flate2 = "1"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"
+] }
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }

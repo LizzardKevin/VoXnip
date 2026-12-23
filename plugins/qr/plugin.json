@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "id": "org.voxnip.qr",
+  "name": {
+    "zh": "二维码识别",
+    "en": "QR codes",
+    "fr": "Codes QR",
+    "ja": "QR コード認識",
+    "es": "Códigos QR",
+    "ko": "QR 코드 인식"
+  },
+  "version": "0.1.0",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.0",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-qr.exe",
+  "capability": "qr",
+  "protocol": "selection-png/1",
+  "access": [
+    "selection.image"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "firstOnly",
+      "type": "toggle",
+      "label": {
+        "zh": "只保留第一个二维码",
+        "en": "Keep only the first QR code",
+        "fr": "Garder uniquement le premier code QR",
+        "ja": "最初の QR コードのみ取得",
+        "es": "Conservar solo el primer código QR",
+        "ko": "첫 번째 QR 코드만 유지"
+      },
+      "default": false
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+{
+  "format": 2,
+  "id": "org.voxnip.qwen",
+  "name": {
+    "zh": "VoXnip Agent",
+    "en": "VoXnip Agent",
+    "fr": "VoXnip Agent",
+    "ja": "VoXnip Agent",
+    "es": "VoXnip Agent",
+    "ko": "VoXnip Agent"
+  },
+  "version": "0.1.0",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.0",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-qwen.exe",
+  "capability": "compact",
+  "protocol": "agent-text/3",
+  "access": [
+    "annotation.text",
+    "selection.image"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "cpuOnly",
+      "type": "toggle",
+      "label": {
+        "zh": "仅使用处理器",
+        "en": "Use CPU only",
+        "fr": "Utiliser uniquement le processeur",
+        "ja": "CPU のみ使用",
+        "es": "Usar solo el procesador",
+        "ko": "CPU만 사용"
+      },
+      "default": false
+    },
+    {
+      "key": "compact",
+      "type": "toggle",
+      "label": {
+        "zh": "启用 Compact 精简文字",
+        "en": "Enable Compact",
+        "fr": "Activer Compact",
+        "ja": "Compact を有効化",
+        "es": "Activar Compact",
+        "ko": "Compact 사용"
+      },
+      "default": true
+    },
+    {
+      "key": "correct",
+      "type": "toggle",
+      "label": {
+        "zh": "转写后自动纠错",
+        "en": "Correct transcriptions",
+        "fr": "Corriger les transcriptions",
+        "ja": "文字起こしを自動補正",
+        "es": "Corregir transcripciones",
+        "ko": "받아쓰기 자동 교정"
+      },
+      "default": false
+    },
+    {
+      "key": "language",
+      "type": "choice",
+      "label": {
+        "zh": "翻译为",
+        "en": "Translate to",
+        "fr": "Traduire en",
+        "ja": "翻訳先",
+        "es": "Traducir al",
+        "ko": "번역 언어"
+      },
+      "default": "en",
+      "options": [
+        {
+          "value": "zh",
+          "label": {
+            "zh": "简体中文",
+            "en": "简体中文",
+            "fr": "简体中文",
+            "ja": "简体中文",
+            "es": "简体中文",
+            "ko": "简体中文"
+          }
+        },
+        {
+          "value": "en",
+          "label": {
+            "zh": "English",
+            "en": "English",
+            "fr": "English",
+            "ja": "English",
+            "es": "English",
+            "ko": "English"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "zh": "Français",
+            "en": "Français",
+            "fr": "Français",
+            "ja": "Français",
+            "es": "Français",
+            "ko": "Français"
+          }
+        },
+        {
+          "value": "ja",
+          "label": {
+            "zh": "日本語",
+            "en": "日本語",
+            "fr": "日本語",
+            "ja": "日本語",
+            "es": "日本語",
+            "ko": "日本語"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "zh": "Español",
+            "en": "Español",
+            "fr": "Español",
+            "ja": "Español",
+            "es": "Español",
+            "ko": "Español"
+          }
+        },
+        {
+          "value": "ko",
+          "label": {
+            "zh": "한국어",
+            "en": "한국어",
+            "fr": "한국어",
+            "ja": "한국어",
+            "es": "한국어",
+            "ko": "한국어"
+          }
+        }
+      ]
+    },
+    {
+      "key": "minFont",
+      "type": "choice",
+      "label": {
+        "zh": "适配文本框的最小字号",
+        "en": "Minimum font size when fitting text",
+        "fr": "Taille minimale du texte",
+        "ja": "調整時の最小文字サイズ",
+        "es": "Tamaño mínimo al ajustar texto",
+        "ko": "자동 맞춤 최소 글자 크기"
+      },
+      "default": "12",
+      "options": [
+        {
+          "value": "10",
+          "label": {
+            "zh": "10 px",
+            "en": "10 px",
+            "fr": "10 px",
+            "ja": "10 px",
+            "es": "10 px",
+            "ko": "10 px"
+          }
+        },
+        {
+          "value": "12",
+          "label": {
+            "zh": "12 px",
+            "en": "12 px",
+            "fr": "12 px",
+            "ja": "12 px",
+            "es": "12 px",
+            "ko": "12 px"
+          }
+        },
+        {
+          "value": "14",
+          "label": {
+            "zh": "14 px",
+            "en": "14 px",
+            "fr": "14 px",
+            "ja": "14 px",
+            "es": "14 px",
+            "ko": "14 px"
+          }
+        },
+        {
+          "value": "16",
+          "label": {
+            "zh": "16 px",
+            "en": "16 px",
+            "fr": "16 px",
+            "ja": "16 px",
+            "es": "16 px",
+            "ko": "16 px"
+          }
+        },
+        {
+          "value": "18",
+          "label": {
+            "zh": "18 px",
+            "en": "18 px",
+            "fr": "18 px",
+            "ja": "18 px",
+            "es": "18 px",
+            "ko": "18 px"
+          }
+        },
+        {
+          "value": "20",
+          "label": {
+            "zh": "20 px",
+            "en": "20 px",
+            "fr": "20 px",
+            "ja": "20 px",
+            "es": "20 px",
+            "ko": "20 px"
+          }
+        },
+        {
+          "value": "24",
+          "label": {
+            "zh": "24 px",
+            "en": "24 px",
+            "fr": "24 px",
+            "ja": "24 px",
+            "es": "24 px",
+            "ko": "24 px"
+          }
+        }
+      ]
+    },
+    {
+      "key": "keepWarm",
+      "type": "toggle",
+      "label": {
+        "zh": "短时保留模型，便于连续使用",
+        "en": "Keep the model loaded briefly",
+        "fr": "Garder le modèle chargé brièvement",
+        "ja": "モデルを短時間保持",
+        "es": "Mantener el modelo cargado brevemente",
+        "ko": "일시적으로 모델 유지"
+      },
+      "default": true
+    }
+  ]
+}

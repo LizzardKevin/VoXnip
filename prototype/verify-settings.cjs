@@ -7,20 +7,30 @@ module.exports=async(page,url)=>{
  const toSolid=async()=>{await click('[data-row=material] button:last-child');await expectVisible('.window-content.solid')}
  await page.goto(url)
  await toSolid()
- assert.deepEqual(await el('.themes button span').allTextContents(),['ChatGPT','Claude','Gemini','WorkBuddy','GitHub','WeChat'])
+ const names=['ChatGPT','Claude','Gemini','WorkBuddy','GitHub','WeChat']
+ assert.deepEqual(await el('.themes button').allTextContents(),names)
+ assert.equal(await el('.themes button small').count(),0)
+ const chooseTheme=name=>el('.themes button').filter({hasText:name}).click()
+ assert.deepEqual(await el('.themes button span').allTextContents(),names)
+ const search=el('.hub-search input')
+ for(const query of ['gemini','Claude','微信']){
+  await search.fill(query)
+  await expectVisible('.themes')
+ }
+ await search.fill('')
  assert.equal(await el('.themes button svg').count(),6)
- assert.equal(await el('.themes button[title=WorkBuddy] svg').getAttribute('viewBox'),'0 0 40 40')
+ assert.equal(await el('.themes button svg[viewBox="0 0 24 24"]:has(path)').count(),6)
  const markColors=()=>el('.themes button').evaluateAll(buttons=>buttons.map(b=>{
   const svg=b.querySelector('svg')
-  return [b.title,getComputedStyle(svg).fill]
+  return [b.querySelector('span').textContent,getComputedStyle(svg.querySelector('path'))[b.textContent==='ChatGPT'?'stroke':'fill'],getComputedStyle(svg).color]
  }))
  const dark=await markColors()
  await click('[data-row=theme] button:nth-child(2)')
  await page.mouse.move(0,0)
  await expectVisible('[data-theme=light] .themes')
  // Exercise the actual brand glyph, navigation, and row illustrations.
- for(const name of await el('.themes button').evaluateAll(ns=>ns.map(n=>n.title))){
-  await click('.themes [title='+name+']')
+ for(const name of names){
+  await chooseTheme(name)
   const ink=await page.evaluate(()=>{
    const css=q=>getComputedStyle(document.querySelector(q))
    return {
@@ -41,16 +51,12 @@ module.exports=async(page,url)=>{
   const x=c/255
   return sum+[.2126,.7152,.0722][i]*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
  },0)
- for(const [name,fill] of await markColors()){
-  // The WorkBuddy mark has its own gradient, not a currentColor fill.
-  if(name==='WorkBuddy'){
-   assert.equal(await el('.themes [title=WorkBuddy] linearGradient').count(),2)
-   continue
-  }
+ for(const [name,fill,signal] of await markColors()){
   const rgb=fill.match(/\d+/g).map(Number)
   const contrast=(luma([224,229,234])+.05)/(luma(rgb)+.05)
   assert.ok(contrast>=3,name+' 浅色图标对比度不足，请调整浅色专用色，勿压灰主题原色')
-  if(name!=='GitHub')assert.ok(Math.max(...rgb)-Math.min(...rgb)>120,name+' 浅色图标过灰')
+  const accent=signal.match(/\d+/g).map(Number)
+  if(name!=='GitHub')assert.ok(Math.max(...accent)-Math.min(...accent)>120,name+' 浅色图标过灰')
  }
  await click('[data-row=theme] button:last-child')
  await expectVisible('[data-theme=dark] .themes')
@@ -68,8 +74,8 @@ module.exports=async(page,url)=>{
   if(code!=='zh')assert.notEqual(await el('#hub h1').innerText(),'常规与外观')
  }
  await select.selectOption('auto')
- for(const name of ['ChatGPT','Claude','Gemini','GitHub','WeChat','WorkBuddy']){
-  await click('.themes [title='+name+']')
+ for(const name of names){
+  await chooseTheme(name)
   assert.equal(await state('cfg.swatches[0]===cfg.accentC&&frame.style.getPropertyValue("--accent")===cfg.accentC'),true)
  }
  console.log('通过 主题、图标、紧凑布局及语言')

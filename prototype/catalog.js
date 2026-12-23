@@ -16,7 +16,7 @@ export const catalog=[
    on('trayIcon','显示托盘图标','PanelBottom')),
   group('界面外观',
    pick('theme','明暗模式','theme',['跟随系统','浅色','深色'],'深色'),
-   entry('brand','主题','Palette','themes'),
+   entry('brand','主题','Palette','themes','配色参考'),
    pick('material','界面材质','glass',['自动','液态玻璃','纯色'],'自动'),
    pick('size','界面尺寸','CaseSensitive',['紧凑','宽松']),
    entry('language','显示语言','Languages','language'),
@@ -73,6 +73,8 @@ export const packages=[
 ]
 import themes from './themes.json'
 export {themes}
+// Keys are persisted preferences shared with the native editor.
+export const themeKeywords=[...Object.keys(themes),'微信']
 // Bright detail stroke and a separate, deeper text color for light surfaces.
 export const lightInk={
  ChatGPT:['#006fdf','#004b9a'], Claude:['#df440d','#942e05'],

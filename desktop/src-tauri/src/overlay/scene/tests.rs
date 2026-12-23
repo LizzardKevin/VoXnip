@@ -1,0 +1,657 @@
+use super::*;
+use crate::{
+    config::{editor::Snap, Config},
+    overlay::paint::Palette,
+};
+use std::ptr::null_mut;
+
+fn with_scene(test: impl FnOnce(&mut Scene)) {
+    let mut o = Config::default().options();
+    o.editor.snap = Snap::Off;
+    let bounds = Area::new(0, 0, 1920, 1080);
+    let mut s = Scene::new(
+        null_mut(),
+        bounds,
+        Point(200, 150),
+        &o,
+        Doc::default(),
+        false,
+    );
+    s.board
+        .doc
+        .set_crop(Some(Area::new(140, 160, 920, 380).into()));
+    s.reflow();
+    test(&mut s);
+}
+
+#[test]
+fn compact_feedback_is_transient_and_only_follows_the_replaced_revision() {
+    with_scene(|s| {
+        let start = Instant::now();
+        assert_eq!(s.compact_alpha(start), 0);
+        s.compact_fade = Some((s.board.revision, start));
+        let initial = s.compact_alpha(start);
+        let middle = s.compact_alpha(start + Duration::from_millis(80));
+        assert!(initial > middle && middle > 0);
+        assert_eq!(s.compact_alpha(start + Duration::from_millis(160)), 0);
+        s.board.touch();
+        assert_eq!(s.compact_alpha(start), 0);
+        s.dirty = false;
+        s.tick();
+        assert!(s.dirty && s.compact_fade.is_none());
+    })
+}
+
+#[test]
+fn compact_highlight_stays_on_text_lines_and_out_of_the_rendered_image() {
+    with_scene(|s| {
+        s.board.choose(ToolId::Text, Variant::Plain);
+        s.board.begin(Point(210, 220), 1);
+        s.board.start_text(1);
+        s.board.update_text("第一行\r\n第二行".into());
+        let layout = s.board.text().unwrap().text_layout().unwrap();
+        assert_eq!(layout.lines.len(), 2);
+        let crop = s.board.crop().unwrap();
+        let render = |s: &Scene| {
+            let mut pixels = vec![0xffeeeeee; (crop.width * crop.height) as usize];
+            assert!(s.board.render(&mut pixels, crop));
+            pixels
+        };
+        let before = render(s);
+        let start = Instant::now();
+        s.compact_fade = Some((s.board.revision, start));
+        let mut stage = vec![0xffeeeeee; 1920 * 1080];
+        s.draw_compact(&mut Palette::new(&mut stage, 1920, 1080), &layout, start);
+        for line in &layout.lines {
+            let first = (line.y * 1920 + line.x) as usize;
+            assert_ne!(stage[first], 0xffeeeeee);
+            assert_eq!(stage[first - 1], 0xffeeeeee);
+            assert_eq!(stage[first + line.width as usize], 0xffeeeeee);
+        }
+        assert_eq!(render(s), before);
+    })
+}
+
+#[test]
+fn tool_variants_drive_the_first_icon_menu_click_and_key_in_each_capture_and_pin() {
+    use crate::overlay::toolbar::{Face, Icon};
+    let mut data = serde_json::to_value(Config::default()).unwrap();
+    data["editor"]["toolVariants"] =
+        serde_json::json!({"pen": "text", "count": "voice", "arrow": "polyline"});
+    data["editor"]["toolkeys"]["pen"] = serde_json::json!("K");
+    let cfg: Config = serde_json::from_value(data.clone()).unwrap();
+    cfg.validate().unwrap();
+    let options = cfg.options();
+    let bounds = Area::new(0, 0, 1920, 1080);
+    for pin in [false, true, false] {
+        let mut doc = Doc::default();
+        doc.fix_crop(Area::new(140, 160, 920, 380).into());
+        let mut s = Scene::new(null_mut(), bounds, Point(200, 150), &options, doc, pin);
+        assert_eq!(s.board.tools.id, ToolId::Move);
+        for (id, variant, icon, key, kind) in [
+            (
+                ToolId::Pen,
+                Variant::Text,
+                Icon::CircleText,
+                VK_K,
+                Tool::Pen,
+            ),
+            (
+                ToolId::Count,
+                Variant::Voice,
+                Icon::CountVoice,
+                VK_N,
+                Tool::Count,
+            ),
+            (
+                ToolId::Arrow,
+                Variant::Polyline,
+                Icon::Polyline,
+                VK_A,
+                Tool::Polyline,
+            ),
+        ] {
+            let button = s.panels[0]
+                .items
+                .iter()
+                .find(|i| i.cmd == Cmd::Choose(id))
+                .unwrap();
+            assert_eq!(button.face, Face::Icon(icon));
+            let p = button.rect.center();
+            s.right(p).unwrap();
+            let menu = s.panels.last().unwrap();
+            let mut selected = menu.items.iter().filter(|item| item.selected);
+            assert_eq!(selected.next().unwrap().cmd, Cmd::Variant(id, variant));
+            assert!(selected.next().is_none());
+            s.escape();
+            s.press(p, false, 0).unwrap();
+            s.release(p).unwrap();
+            assert_eq!(s.board.tools.id, id);
+            assert_eq!(s.board.tools.variant(id), variant);
+            s.command(Cmd::Choose(ToolId::Move)).unwrap();
+            s.key(key, false).unwrap();
+            assert_eq!(s.board.tools.id, id);
+            assert_eq!(s.board.tools.kind(), kind);
+            assert_eq!(s.board.tools.variant(id), variant);
+            s.command(Cmd::Variant(id, Variant::Plain)).unwrap();
+            s.command(Cmd::Choose(ToolId::Move)).unwrap();
+            s.key(key, false).unwrap();
+            assert_eq!(s.board.tools.variant(id), Variant::Plain);
+        }
+    }
+    assert_eq!(
+        serde_json::to_value(&options.editor).unwrap()["toolVariants"],
+        data["editor"]["toolVariants"]
+    );
+}
+
+#[test]
+fn tool_group_open_only_by_hold_right_click_or_corner() {
+    with_scene(|s| {
+        let pen = |s: &Scene| {
+            s.panels[0]
+                .items
+                .iter()
+                .find(|i| i.cmd == Cmd::Choose(ToolId::Pen))
+                .unwrap()
+                .rect
+        };
+        let p = pen(s).center();
+        assert_eq!(s.press(p, false, 0).unwrap(), Next::Stay);
+        s.release(p).unwrap();
+        assert!(s.ui.menu.is_none());
+        assert_eq!(s.board.tools.id, ToolId::Pen);
+        let p = pen(s).center();
+        s.right(p).unwrap();
+        assert_eq!(s.ui.menu, Some(Cmd::Choose(ToolId::Pen)));
+        assert_eq!(s.escape(), Next::Stay);
+        let p = pen(s).center();
+        s.press(p, false, 0).unwrap();
+        if let Drag::Button { since, .. } = &mut s.drag {
+            *since -= Duration::from_secs(1);
+        }
+        s.hold();
+        assert_eq!(s.ui.menu, Some(Cmd::Choose(ToolId::Pen)));
+        assert_eq!(s.escape(), Next::Stay);
+        let r = pen(s);
+        s.press(Point(r.right() - 3, r.bottom() - 3), false, 0)
+            .unwrap();
+        assert_eq!(s.ui.menu, Some(Cmd::Choose(ToolId::Pen)));
+    })
+}
+
+#[test]
+fn undo_resize_and_paint_to_initial_capture_then_redo() {
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        s.press(Point(200, 201), false, 0).unwrap();
+        s.move_to(Point(245, 205));
+        s.release(Point(248, 224)).unwrap();
+        s.command(Cmd::Choose(ToolId::Move)).unwrap();
+        let corner = Point(crop.right(), crop.bottom());
+        s.press(corner, false, 0).unwrap();
+        s.release(corner.offset(80, 40)).unwrap();
+        assert_eq!(s.board.crop().unwrap().width, crop.width + 80);
+        s.command(Cmd::Undo).unwrap();
+        assert_eq!(s.board.crop(), Some(crop));
+        s.command(Cmd::Undo).unwrap();
+        assert!(s.board.doc.marks().is_empty());
+        s.command(Cmd::Undo).unwrap();
+        assert!(s.board.crop().is_none());
+        for _ in 0..3 {
+            s.command(Cmd::Redo).unwrap();
+        }
+        assert_eq!(s.board.doc.marks().len(), 1);
+        assert_eq!(s.board.crop().unwrap().height, crop.height + 40);
+    })
+}
+
+#[test]
+fn eyedropper_touches_only_explicit_target_and_hud_never_paints_on_output() {
+    with_scene(|s| {
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        s.press(Point(250, 220), false, 0).unwrap();
+        s.release(Point(280, 225)).unwrap();
+        let old = s.board.doc.marks()[0].style.color;
+        s.command(Cmd::PickInk).unwrap();
+        assert_eq!(s.escape(), Next::Stay);
+        assert_eq!(s.board.style().color, old);
+        s.command(Cmd::PickInk).unwrap();
+        s.press(Point(450, 302), false, 0xff911233).unwrap();
+        assert_eq!(s.board.style().color, 0x911233);
+        assert_eq!(s.board.doc.marks()[0].style.color, old);
+        let mut pixels = vec![0xffabcdef; 1920 * 1080];
+        let reference = s.board.doc.marks()[0].clone();
+        s.ui.pick = Some(Cmd::PickInk);
+        s.pointer = Point(400, 156);
+        s.draw(&mut Palette::new(&mut pixels, 1920, 1080), |_| 0xff911233);
+        assert!(pixels.iter().any(|&p| p != 0xffabcdef));
+        assert_eq!(s.board.doc.marks()[0], reference);
+    })
+}
+
+#[test]
+fn polyline_keywords_never_complete_or_discard_capture() {
+    with_scene(|s| {
+        for end in [VK_RETURN, VK_ESCAPE] {
+            s.command(Cmd::Variant(ToolId::Arrow, Variant::Polyline))
+                .unwrap();
+            s.board.begin(Point(200, 210), 1);
+            s.board.vertex(Point(320, 285), false);
+            s.board.vertex(Point(366, 321), false);
+            s.key(VK_BACK, false).unwrap();
+            assert_eq!(s.key(end, false).unwrap(), Next::Stay);
+            assert!(!s.board.polyline());
+            assert!(s.board.crop().is_some());
+        }
+        assert_eq!(s.board.doc.marks().len(), 1);
+        assert_eq!(s.board.doc.marks()[0].points.len(), 2);
+    })
+}
+
+#[test]
+fn holding_enter_cannot_confirm_early_or_leak_repeats_to_the_chat() {
+    with_scene(|s| {
+        assert_eq!(s.key(VK_RETURN, false).unwrap(), Next::Stay);
+        for _ in 0..8 {
+            assert_eq!(s.key(VK_RETURN, true).unwrap(), Next::Stay);
+        }
+        assert_eq!(s.key_up(VK_RETURN), Next::Done);
+        assert_eq!(s.key_up(VK_RETURN), Next::Stay);
+    });
+}
+
+#[test]
+fn ending_a_polyline_cannot_also_finish_the_screenshot_on_key_up() {
+    with_scene(|s| {
+        s.command(Cmd::Variant(ToolId::Arrow, Variant::Polyline))
+            .unwrap();
+        s.board.begin(Point(200, 222), 100);
+        s.board.vertex(Point(262, 300), false);
+        assert_eq!(s.key(VK_RETURN, false).unwrap(), Next::Stay);
+        assert_eq!(s.key_up(VK_RETURN), Next::Stay);
+        assert_eq!(s.board.doc.marks().len(), 1);
+    });
+}
+
+#[test]
+fn undo_during_resize_drops_the_preview_without_removing_the_previous_edit() {
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        let corner = Point(crop.right(), crop.bottom());
+        s.press(corner, false, 0).unwrap();
+        s.move_to(corner.offset(-180, -77));
+        assert_ne!(s.current_crop(), Some(crop));
+        s.command(Cmd::Undo).unwrap();
+        assert_eq!(s.release(corner.offset(-191, -80)).unwrap(), Next::Stay);
+        assert_eq!(s.board.crop(), Some(crop));
+        assert!(s.board.doc.can_undo());
+    });
+}
+
+#[test]
+fn redoing_text_requires_the_original_document_not_just_the_same_stack_size() {
+    with_scene(|s| {
+        let position = s.board.doc.history_point();
+        let original = s.board.crop().unwrap();
+        s.command(Cmd::Undo).unwrap();
+        assert!(s.board.doc.history_point() != position);
+        s.command(Cmd::Redo).unwrap();
+        assert!(s.board.doc.history_point() == position);
+        s.command(Cmd::Undo).unwrap();
+        s.board.doc.set_crop(Some(original.shift(1, 1).into()));
+        assert!(s.board.doc.history_point() != position);
+    });
+}
+
+#[test]
+fn hold_slide_release_chooses_the_target_variant_without_an_extra_click() {
+    with_scene(|s| {
+        for (id, variant) in [
+            (ToolId::Pen, Variant::Text),
+            (ToolId::Count, Variant::Voice),
+            (ToolId::Arrow, Variant::Polyline),
+        ] {
+            let p = s.panels[0]
+                .items
+                .iter()
+                .find(|i| i.cmd == Cmd::Choose(id))
+                .unwrap()
+                .rect
+                .center();
+            s.press(p, false, 0).unwrap();
+            if let Drag::Button { since, .. } = &mut s.drag {
+                *since -= Duration::from_secs(1);
+            }
+            s.hold();
+            let target = s
+                .panels
+                .last()
+                .unwrap()
+                .items
+                .iter()
+                .find(|i| i.cmd == Cmd::Variant(id, variant))
+                .unwrap()
+                .rect
+                .center();
+            s.move_to(target);
+            assert_eq!(s.release(target).unwrap(), Next::Stay);
+            assert_eq!(s.board.tools.variant(id), variant);
+            assert!(s.ui.menu.is_none());
+            assert!(!s.captured());
+        }
+    });
+}
+#[test]
+fn enter_in_tool_chooser_cannot_copy_or_close_the_screenshot() {
+    with_scene(|s| {
+        let id = ToolId::Count;
+        let p = s.panels[0]
+            .items
+            .iter()
+            .find(|i| i.cmd == Cmd::Choose(id))
+            .unwrap()
+            .rect
+            .center();
+        s.right(p).unwrap();
+        let rect = s.board.crop();
+        s.key(VK_DOWN, false).unwrap();
+        assert_eq!(s.board.crop(), rect);
+        s.key(VK_RETURN, false).unwrap();
+        assert_eq!(s.key_up(VK_RETURN), Next::Stay);
+        assert!(s.ui.menu.is_none());
+        assert_eq!(s.board.tools.variant(id), Variant::Text);
+    });
+}
+
+#[test]
+fn keyboard_only_capture_keeps_undo_and_finish_inside_the_frozen_frame() {
+    with_scene(|s| {
+        s.preselect(VK_Z, true).unwrap();
+        assert!(s.board.crop().is_none());
+        s.preselect(VK_A, true).unwrap();
+        assert_eq!(s.board.crop(), Some(s.bounds()));
+        s.preselect(VK_Z, true).unwrap();
+        assert!(s.board.crop().is_none());
+        assert_eq!(s.preselect(VK_RETURN, false).unwrap(), Next::Stay);
+        assert_eq!(s.key_up(VK_RETURN), Next::Stay);
+        s.preselect(VK_Y, true).unwrap();
+        assert_eq!(s.board.crop(), Some(s.bounds()));
+        for (key, ctrl, result) in [
+            (VK_RETURN, false, Next::Done),
+            (VK_C, true, Next::CopyOnly),
+            (VK_S, true, Next::Save),
+        ] {
+            assert_eq!(s.preselect(key, ctrl).unwrap(), Next::Stay);
+            assert_eq!(s.key_up(key), result);
+            assert_eq!(s.key_up(key), Next::Stay);
+        }
+    })
+}
+
+#[test]
+fn a_quick_alt_release_commits_the_visible_target_but_a_drag_stays_free() {
+    for delta in [Point(0, 0), Point(80, 24)] {
+        with_scene(|s| {
+            s.board.doc.set_crop(None);
+            s.reflow();
+            let rect = Area::new(210, 149, 341, 96);
+            let at = rect.center();
+            s.pointer = at;
+            s.buttons.alt = true;
+            s.candidates = vec![rect];
+            assert_eq!(s.current_crop(), Some(rect));
+            s.press(at, false, 0).unwrap();
+            // The user has let go of Alt before Windows delivers button up.
+            s.buttons.alt = false;
+            s.candidates.clear();
+            let end = at.offset(delta.0, delta.1);
+            s.release(end).unwrap();
+            let expected = if delta == Point(0, 0) {
+                rect
+            } else {
+                Area::new(at.0, at.1, delta.0, delta.1)
+            };
+            assert_eq!(s.board.crop(), Some(expected));
+            s.command(Cmd::Undo).unwrap();
+            assert!(s.board.crop().is_none());
+        });
+    }
+}
+
+#[test]
+fn queued_mouse_modifiers_lock_the_shape_and_select_an_existing_mark() {
+    use windows_sys::Win32::System::SystemServices::{MK_CONTROL, MK_SHIFT};
+    with_scene(|s| {
+        s.command(Cmd::Choose(ToolId::Rect)).unwrap();
+        let start = Point(240, 210);
+        s.pointer_keys(MK_SHIFT as usize);
+        s.press(start, false, 0).unwrap();
+        s.release(start.offset(90, 65)).unwrap();
+        let mark = &s.board.doc.marks()[0];
+        assert_eq!((mark.b.x - mark.a.x, mark.b.y - mark.a.y), (90, 90));
+        s.pointer_keys(MK_CONTROL as usize);
+        s.press(start.offset(41, 0), false, 0).unwrap();
+        s.release(start.offset(51, 5)).unwrap();
+        assert_eq!(s.board.doc.marks().len(), 1);
+        assert_eq!(s.board.doc.marks()[0].a, start.offset(10, 5).into());
+    })
+}
+
+#[test]
+fn restarting_at_a_strokes_origin_does_not_finish_the_capture() {
+    with_scene(|s| {
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        let p = Point(220, 240);
+        s.press(p, false, 0).unwrap();
+        s.move_to(p.offset(92, 45));
+        s.release(p.offset(142, 100)).unwrap();
+        // Windows compares down positions, so it can call this a double-click
+        // even though the first press was a long drag.
+        s.move_to(p);
+        assert_eq!(s.press(p, true, 0).unwrap(), Next::Stay);
+        assert_eq!(s.release(p.offset(165, 34)).unwrap(), Next::Stay);
+        assert_eq!(s.board.doc.marks().len(), 2);
+    });
+}
+#[test]
+fn two_genuine_blank_clicks_still_complete_the_selection() {
+    with_scene(|s| {
+        let p = Point(330, 260);
+        s.press(p, false, 0).unwrap();
+        s.release(p).unwrap();
+        s.press(p, true, 0).unwrap();
+        assert_eq!(s.release(p).unwrap(), Next::Done);
+    })
+}
+
+#[test]
+fn notes_are_editable_but_never_baked_into_the_export() {
+    with_scene(|s| {
+        let note = "整张图的说明";
+        s.board.doc.set_caption(note.to_owned(), None);
+        s.set_destination(Some(crate::paste::Destination::Assistant));
+        let done = |s: &Scene| {
+            s.panels[0]
+                .items
+                .iter()
+                .find(|b| b.cmd == Cmd::Done)
+                .unwrap()
+                .name
+        };
+        assert_eq!(done(s), "图文");
+        s.command(Cmd::Review).unwrap();
+        let preview = s.review.as_ref().unwrap();
+        assert_eq!(preview.text, note);
+        assert!(s
+            .panels
+            .iter()
+            .all(|p| p.rect.intersection(preview.body_bounds().into()).is_none()));
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.review.is_none());
+        assert_eq!(s.command(Cmd::CopyNotes).unwrap(), Next::CopyNotes);
+        let crop = s.board.crop().unwrap();
+        let mut pixels = vec![0xffeeeeee; (crop.width * crop.height) as usize];
+        assert!(s.board.render(&mut pixels, crop));
+        assert!(pixels.iter().all(|p| *p == 0xffeeeeee));
+        s.command(Cmd::Undo).unwrap();
+        assert_eq!(done(s), "复制");
+        s.command(Cmd::Redo).unwrap();
+        s.set_destination(Some(crate::paste::Destination::Chat));
+        assert_eq!(done(s), "粘贴");
+        s.set_destination(None);
+        assert_eq!(s.board.doc.notes(), note);
+        assert_eq!(done(s), "复制");
+    })
+}
+
+#[test]
+fn hints_follow_enabled_actions_and_expire_independently_from_tooltips() {
+    let mut o = Config::default().options();
+    let bounds = Area::new(0, 0, 1920, 1080);
+    let hint = |options: &Options| {
+        Scene::new(
+            null_mut(),
+            bounds,
+            Point(280, 220),
+            options,
+            Doc::default(),
+            false,
+        )
+        .operation_hint()
+    };
+    assert!(hint(&o).unwrap().contains("Alt"));
+    o.editor.snap = Snap::Off;
+    o.full_double = false;
+    assert_eq!(hint(&o), Some("拖动框选"));
+    o.editor.hints = false;
+    assert_eq!(hint(&o), None);
+    assert!(o.editor.tips);
+    with_scene(|s| {
+        s.hint_until = Some(Instant::now());
+        s.tick();
+        assert_eq!(s.operation_hint(), None);
+    });
+}
+
+#[test]
+fn a_dot_then_a_fast_stroke_is_not_a_double_click_copy() {
+    with_scene(|s| {
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        let a = Point(222, 240);
+        s.press(a, false, 0).unwrap();
+        s.release(a).unwrap();
+        s.press(a, true, 0).unwrap();
+        assert_eq!(s.release(a.offset(1, 74)).unwrap(), Next::Stay);
+        assert_eq!(s.board.doc.marks().len(), 2);
+        assert_eq!(s.board.doc.marks()[1].b, a.offset(1, 74).into());
+    })
+}
+
+#[test]
+fn dragging_a_second_blank_click_does_not_copy_and_hidden_buttons_do_not_block_ink() {
+    with_scene(|s| {
+        let p = Point(300, 241);
+        s.press(p, false, 0).unwrap();
+        s.release(p).unwrap();
+        s.press(p, true, 0).unwrap();
+        assert_eq!(s.release(p.offset(20, 0)).unwrap(), Next::Stay);
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        s.ui.moved = Some(Point(205, 256));
+        s.reflow();
+        let point = s.panels[0].items[3].rect.center();
+        s.key(VK_TAB, false).unwrap();
+        assert!(!s.over_panel(point));
+        s.press(point, false, 0).unwrap();
+        s.release(point.offset(20, 22)).unwrap();
+        assert_eq!(s.board.doc.marks().len(), 1);
+    })
+}
+
+fn reading() -> crate::plugins::image::Recognition {
+    serde_json::from_value(serde_json::json!({
+        "text":"中英 VoXnip\nAlpha",
+        "words":[
+            {"x":40,"y":20,"w":40,"h":24,"line":0,"text":"中英"},
+            {"x":90,"y":20,"w":60,"h":24,"line":0,"text":"VoXnip"},
+            {"x":40,"y":60,"w":50,"h":24,"line":1,"text":"Alpha"}
+        ]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn select_recognized_text_over_the_capture_without_editing_pixels_or_pasting_images() {
+    with_scene(|s| {
+        s.set_destination(Some(crate::paste::Destination::Assistant));
+        s.show_reading(reading());
+        assert!(s.review.is_none());
+        let done = |s: &Scene| {
+            s.panels[0]
+                .items
+                .iter()
+                .find(|b| b.cmd == Cmd::Done)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(done(s).name, "复制");
+        let crop = s.board.crop().unwrap();
+        let mut preview = vec![0xffeeeeee; 1920 * 1080];
+        s.draw(&mut Palette::new(&mut preview, 1920, 1080), |_| 0);
+        let faint = preview[1920 * 190 + 205];
+        assert_ne!(faint, 0xffeeeeee);
+        assert_eq!(preview[1920 * 190 + 170], 0xffeeeeee);
+        let start = Point(205, 190);
+        let end = Point(205, 230);
+        s.press(start, false, 0).unwrap();
+        s.release(end).unwrap();
+        assert_eq!(s.text_for_copy(), "英 VoXnip\nAlp");
+        assert_eq!(done(s).name, "复制文本");
+        let mut active = vec![0xffeeeeee; 1920 * 1080];
+        s.draw(&mut Palette::new(&mut active, 1920, 1080), |_| 0);
+        assert_ne!(active[1920 * 190 + 205], faint);
+        assert_eq!(active[1920 * 190 + 187], faint);
+        s.press(end, false, 0).unwrap();
+        s.release(start).unwrap();
+        assert_eq!(s.text_for_copy(), "英 VoXnip\nAlp");
+        let button = done(s).rect.center();
+        s.press(button, false, 0).unwrap();
+        assert_eq!(s.release(button).unwrap(), Next::CopyText);
+        assert_eq!(s.preselect(VK_C, true).unwrap(), Next::Stay);
+        assert_eq!(s.key_up(VK_C), Next::CopyText);
+        assert_eq!(s.preselect(VK_A, true).unwrap(), Next::Stay);
+        assert_eq!(s.text_for_copy(), "中英 VoXnip\nAlpha");
+        assert_eq!(s.board.crop(), Some(crop));
+        let mut image = vec![0xffeeeeee; (crop.width * crop.height) as usize];
+        assert!(s.board.render(&mut image, crop));
+        assert!(image.iter().all(|&p| p == 0xffeeeeee));
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.reading.is_none());
+        assert_eq!(s.preselect(VK_C, true).unwrap(), Next::Stay);
+        assert_eq!(s.key_up(VK_C), Next::CopyOnly);
+    })
+}
+
+#[test]
+fn changing_tools_dismisses_recognition_and_qr_keeps_its_text() {
+    with_scene(|s| {
+        s.show_reading(reading());
+        let p = Point(244, 190);
+        s.press(p, false, 0).unwrap();
+        s.release(p).unwrap();
+        assert_eq!(s.text_for_copy(), "VoXnip");
+        s.press(p, true, 0).unwrap();
+        s.release(p).unwrap();
+        assert_eq!(s.text_for_copy(), "中英 VoXnip");
+        s.command(Cmd::Choose(ToolId::Pen)).unwrap();
+        assert!(!s.ui.copy_text && s.reading.is_none());
+        s.show_reading(crate::plugins::image::Recognition {
+            text: "https://example.org/qr".into(),
+            words: vec![],
+        });
+        assert!(s.ui.recognized);
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
+        assert_eq!(s.text_for_copy(), "https://example.org/qr");
+    })
+}

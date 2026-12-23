@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "org.example.reader",
+  "name": {"zh": "社区文字识别示例", "en": "Community Reader Example"},
+  "version": "0.1.1",
+  "publisher": {"name": "Example Reader"},
+  "host": {"min": "0.1.0", "api": 1},
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/reader.exe",
+  "capability": "ocr",
+  "protocol": "selection-png/1",
+  "access": ["selection.image"],
+  "license": "../../../LICENSE"
+}

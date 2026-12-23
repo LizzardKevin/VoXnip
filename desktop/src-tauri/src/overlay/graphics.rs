@@ -1,52 +1,60 @@
-use super::*;
+//! The frozen source is immutable after opening a session. Tools and guides
+//! are drawn on a separate DIB. Preview and export share one flattened crop.
+use super::{
+    board::Board,
+    paint::{Label, Palette},
+    scene::Scene,
+    *,
+};
+use crate::{markup::HistoryPoint, output::Image};
 use std::{mem::size_of, slice};
-use windows_sys::Win32::System::{DataExchange::*, Memory::*};
 
-// The standard CF_DIB identifier. windows-sys puts it in the unrelated Ole feature.
-const CF_DIB: u32 = 8;
-const MEMORY_ERROR: &str = "内存不足，无法准备截图。";
-
-fn header(width: i32, height: i32) -> BITMAPINFOHEADER {
-    BITMAPINFOHEADER {
-        biSize: size_of::<BITMAPINFOHEADER>() as u32,
-        biWidth: width,
-        biHeight: height,
-        biPlanes: 1,
-        biBitCount: 32,
-        biCompression: BI_RGB,
-        ..Default::default()
-    }
-}
+const MEMORY: &str = "内存不足，无法准备截图。";
+const INCOMPLETE: &str = "无法完整绘制标注，已阻止输出。";
 
 struct Surface {
     dc: HDC,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
     pixels: *mut u32,
+    len: usize,
 }
 
 impl Surface {
     unsafe fn new(width: i32, height: i32) -> Result<Self, String> {
+        if width <= 0
+            || height <= 0
+            || i64::from(width) * i64::from(height) > i64::from(i32::MAX) / 4
+        {
+            return Err("当前桌面尺寸不支持截图。".into());
+        }
         let mut surface = Self {
             dc: CreateCompatibleDC(null_mut()),
             bitmap: null_mut(),
             previous: null_mut(),
             pixels: null_mut(),
+            len: (width * height) as usize,
         };
         if surface.dc.is_null() {
-            return Err(MEMORY_ERROR.into());
+            return Err(MEMORY.into());
         }
-        // A top-down DIB shares the selection's coordinate system, including
-        // monitors whose absolute origin is above or to the left of (0, 0).
         let info = BITMAPINFO {
-            bmiHeader: header(width, -height),
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let mut bits = null_mut();
         surface.bitmap =
             CreateDIBSection(surface.dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         if surface.bitmap.is_null() || bits.is_null() {
-            return Err(MEMORY_ERROR.into());
+            return Err(MEMORY.into());
         }
         surface.previous = SelectObject(surface.dc, surface.bitmap);
         if surface.previous.is_null() {
@@ -54,6 +62,15 @@ impl Surface {
         }
         surface.pixels = bits.cast();
         Ok(surface)
+    }
+
+    // DIBs are accessed exclusively on their creating thread. Call GdiFlush
+    // before taking these slices if Windows previously used this DC.
+    fn data(&self) -> &[u32] {
+        unsafe { slice::from_raw_parts(self.pixels, self.len) }
+    }
+    fn data_mut(&mut self) -> &mut [u32] {
+        unsafe { slice::from_raw_parts_mut(self.pixels, self.len) }
     }
 }
 
@@ -73,25 +90,34 @@ impl Drop for Surface {
     }
 }
 
+struct Layer {
+    area: Area,
+    revision: u64,
+    committed: Option<HistoryPoint>,
+    image: Image,
+}
+
 pub(super) struct Frame {
-    original: Surface,
-    shaded: Surface,
+    source: Surface,
+    shade: Surface,
+    back: Surface,
     bounds: Area,
+    layer: Option<Layer>,
+    /// Only present while drawing a new topmost mark. Never cache the
+    /// desktop or a flattened edit in the document's undo history.
+    underlay: Option<Layer>,
 }
 
 impl Frame {
-    pub unsafe fn freeze(desktop: Area, options: &Options) -> Result<Self, String> {
+    unsafe fn read_screen(desktop: Area) -> Result<Surface, String> {
         let (w, h) = (desktop.width, desktop.height);
-        if w <= 0 || h <= 0 || i64::from(w) * i64::from(h) > (i32::MAX / 4) as i64 {
-            return Err("当前桌面尺寸不支持截图。".into());
-        }
-        let original = Surface::new(w, h)?;
+        let source = Surface::new(w, h)?;
         let screen = GetDC(null_mut());
         if screen.is_null() {
             return Err("无法读取桌面。".into());
         }
-        let captured = BitBlt(
-            original.dc,
+        let ok = BitBlt(
+            source.dc,
             0,
             0,
             w,
@@ -102,202 +128,304 @@ impl Frame {
             SRCCOPY | CAPTUREBLT,
         );
         ReleaseDC(null_mut(), screen);
-        if captured == 0 {
+        if ok == 0 {
             return Err("无法截取当前桌面。".into());
         }
+        Ok(source)
+    }
 
-        // Shade once. Every repaint thereafter only reads these two surfaces.
-        let shaded = Surface::new(w, h)?;
+    pub unsafe fn freeze(desktop: Area, options: &Options) -> Result<Self, String> {
+        let (w, h) = (desktop.width, desktop.height);
+        let source = Self::read_screen(desktop)?;
+        let shade = Surface::new(w, h)?;
         let blend = BLENDFUNCTION {
             SourceConstantAlpha: ((100 - options.shade.min(100)) as u16 * 255 / 100) as u8,
             ..Default::default()
         };
-        if PatBlt(shaded.dc, 0, 0, w, h, BLACKNESS) == 0
-            || GdiAlphaBlend(shaded.dc, 0, 0, w, h, original.dc, 0, 0, w, h, blend) == 0
+        if PatBlt(shade.dc, 0, 0, w, h, BLACKNESS) == 0
+            || GdiAlphaBlend(shade.dc, 0, 0, w, h, source.dc, 0, 0, w, h, blend) == 0
+            || GdiFlush() == 0
         {
             return Err("无法准备截图预览。".into());
         }
         Ok(Self {
-            original,
-            shaded,
+            source,
+            shade,
+            back: Surface::new(w, h)?,
             bounds: Area::new(0, 0, w, h),
+            layer: None,
+            underlay: None,
         })
     }
 
-    pub unsafe fn paint(&self, hwnd: HWND, s: &Selection, options: &Options) -> Result<(), String> {
-        let mut ps = PAINTSTRUCT::default();
-        let dc = BeginPaint(hwnd, &mut ps);
-        if dc.is_null() {
-            return Err("无法显示截图窗口。".into());
+    pub(super) fn sample_region(area: Area) -> Option<Vec<u32>> {
+        let surface = unsafe { Self::read_screen(area) }.ok()?;
+        (unsafe { GdiFlush() } != 0).then(|| surface.data().to_vec())
+    }
+
+    pub fn place_pin(&mut self, area: Area, image: &Image) {
+        put_image(
+            self.source.data_mut(),
+            self.bounds.width,
+            area,
+            &image.pixels,
+        );
+    }
+
+    pub fn crop(&self, area: Area) -> Result<Image, String> {
+        if area.intersection(self.bounds) != Some(area) {
+            return Err("选区超出截图范围。".into());
         }
-        let mut ok = true;
-        let saved = SaveDC(dc);
-        if let Some((a, _)) = s.visible() {
-            // Paint the selected pixels exactly once to avoid flashing the dim
-            // layer through the selection during a drag.
-            ok = BitBlt(
-                dc,
-                a.x,
-                a.y,
-                a.width,
-                a.height,
-                self.original.dc,
-                a.x,
-                a.y,
-                SRCCOPY,
-            ) != 0;
-            ExcludeClipRect(dc, a.x, a.y, a.right(), a.bottom());
+        Ok(crop_image(
+            self.source.data(),
+            self.bounds.width as usize,
+            area,
+        ))
+    }
+
+    fn compose(&mut self, b: &Board, area: Option<Area>) -> Result<(), String> {
+        let Some(area) = area.filter(|_| !b.doc.marks().is_empty() || b.draft.is_some()) else {
+            self.layer = None;
+            self.underlay = None;
+            return Ok(());
+        };
+        if self
+            .layer
+            .as_ref()
+            .is_some_and(|l| l.area == area && l.revision == b.revision)
+        {
+            return Ok(());
         }
-        let r = ps.rcPaint;
-        ok &= BitBlt(
-            dc,
-            r.left,
-            r.top,
-            r.right - r.left,
-            r.bottom - r.top,
-            self.shaded.dc,
-            r.left,
-            r.top,
-            SRCCOPY,
-        ) != 0;
-        RestoreDC(dc, saved);
-        if let Some((area, layout)) = s.visible() {
-            draw_controls(dc, area, layout, options, s.hover);
+        let position = b.doc.history_point();
+        let top = b.showing().filter(|_| {
+            !b.doc.marks().is_empty() && b.draft.as_ref().is_some_and(|d| d.replace.is_none())
+        });
+        let image = if let Some(mark) = top {
+            let mut image = self.draft_background(b, area, position)?;
+            if !b.doc.render_top(&mut image.pixels, area.into(), mark) {
+                return Err(INCOMPLETE.into());
+            }
+            image
+        } else {
+            // A replacement may lie below a mask. Replay the complete stack
+            // in its original order instead of painting it over the mask.
+            self.underlay = None;
+            let mut image = self.crop(area)?;
+            if !b.render(&mut image.pixels, area) {
+                return Err(INCOMPLETE.into());
+            }
+            image
+        };
+        self.layer = Some(Layer {
+            area,
+            revision: b.revision,
+            committed: b.draft.is_none().then_some(position),
+            image,
+        });
+        Ok(())
+    }
+
+    fn draft_background(
+        &mut self,
+        b: &Board,
+        area: Area,
+        position: HistoryPoint,
+    ) -> Result<Image, String> {
+        let matches = |l: &Layer| l.area == area && l.committed == Some(position);
+        if self.layer.as_ref().is_some_and(matches) {
+            self.underlay = self.layer.take();
         }
-        EndPaint(hwnd, &ps);
-        if !ok {
-            return Err("无法显示截图预览。".into());
+        if !self.underlay.as_ref().is_some_and(matches) {
+            let mut image = self.crop(area)?;
+            if !b.doc.render(&mut image.pixels, area.into(), None, None) {
+                return Err(INCOMPLETE.into());
+            }
+            self.underlay = Some(Layer {
+                area,
+                revision: b.revision,
+                committed: Some(position),
+                image,
+            });
+        }
+        let base = &self.underlay.as_ref().ok_or(INCOMPLETE)?.image;
+        let mut pixels = self
+            .layer
+            .take()
+            .map(|l| l.image.pixels)
+            .unwrap_or_default();
+        pixels.clone_from(&base.pixels);
+        Ok(Image {
+            width: area.width,
+            height: area.height,
+            pixels,
+        })
+    }
+
+    pub fn final_image(&mut self, b: &Board, area: Area) -> Result<output::Rendered, String> {
+        if b.draft.is_some() || b.crop() != Some(area) {
+            return Err(INCOMPLETE.into());
+        }
+        self.compose(b, Some(area))?;
+        if let Some(layer) = self.layer.take() {
+            Ok(output::Rendered(layer.image))
+        } else {
+            self.crop(area).map(output::Rendered)
+        }
+    }
+
+    pub fn sample(&mut self, board: &Board, p: Point) -> Result<u32, String> {
+        // Input can arrive before WM_PAINT, or just after an export consumed
+        // the preview. A stale frame must not reveal ink below a fresh mask.
+        self.compose(board, board.crop())?;
+        Ok(visible_pixel(
+            self.source.data(),
+            self.bounds,
+            self.layer.as_ref(),
+            p,
+        ))
+    }
+
+    unsafe fn render(&mut self, s: &Scene<'_>) -> Result<(), String> {
+        let area = s.current_crop();
+        self.compose(&s.board, area)?;
+        GdiFlush();
+        let width = self.bounds.width;
+        let source = self.source.data();
+        let stage = self.back.data_mut();
+        stage.copy_from_slice(self.shade.data());
+        if let Some((rect, pixels)) = s.playing_frame() {
+            put_image(stage, width, rect, pixels);
+        } else if let Some(layer) = &self.layer {
+            put_image(stage, width, layer.area, &layer.image.pixels);
+        } else if let Some(r) = area {
+            if r.intersection(self.bounds) != Some(r) {
+                return Err("预览区域超出屏幕。".into());
+            }
+            for y in r.y..r.bottom() {
+                let start = (y * width + r.x) as usize;
+                let range = start..start + r.width as usize;
+                stage[range.clone()].copy_from_slice(&source[range]);
+            }
+        }
+        let mut palette = Palette::new(stage, width, self.bounds.height);
+        s.draw(&mut palette, |p| {
+            visible_pixel(source, self.bounds, self.layer.as_ref(), p)
+        });
+        let labels = palette.labels;
+        let dc = self.back.dc;
+        SetBkMode(dc, TRANSPARENT as i32);
+        for label in labels {
+            draw_label(dc, label, &s.options.lang);
         }
         Ok(())
     }
 
-    pub unsafe fn copy(&self, hwnd: HWND, area: Area) -> Result<(), String> {
-        if area.width <= 0
-            || area.height <= 0
-            || area.x < 0
-            || area.y < 0
-            || area.right() > self.bounds.width
-            || area.bottom() > self.bounds.height
-        {
-            return Err("选区超出截图范围。".into());
+    pub unsafe fn first_frame(&mut self, hwnd: HWND, s: &Scene<'_>) -> Result<(), String> {
+        self.render(s)?;
+        ShowWindow(hwnd, SW_SHOW);
+        let dc = GetDC(hwnd);
+        if dc.is_null() {
+            return Err("无法显示截图。".into());
         }
-        if GdiFlush() == 0 {
-            return Err("无法读取截图。".into());
+        let ok = BitBlt(
+            dc,
+            0,
+            0,
+            self.bounds.width,
+            self.bounds.height,
+            self.back.dc,
+            0,
+            0,
+            SRCCOPY,
+        );
+        ReleaseDC(hwnd, dc);
+        if ok == 0 {
+            return Err("无法显示截图。".into());
         }
-        let (width, height) = (self.bounds.width as usize, self.bounds.height as usize);
-        let source = slice::from_raw_parts(self.original.pixels, width * height);
-        let count = area.width as usize * area.height as usize;
-        let dib = ClipboardBlock::new(size_of::<BITMAPINFOHEADER>() + count * 4)?;
-        let ptr = GlobalLock(dib.0).cast::<BITMAPINFOHEADER>();
-        if ptr.is_null() {
-            return Err(MEMORY_ERROR.into());
-        }
-        ptr.write(header(area.width, area.height));
-        let pixels = slice::from_raw_parts_mut(ptr.add(1).cast::<u32>(), count);
-        crop_bottom_up(source, width, area, pixels);
-        GlobalUnlock(dib.0);
+        ValidateRect(hwnd, null_mut());
+        Ok(())
+    }
 
-        // Do not open or empty the user's clipboard until the selected image
-        // is complete. Successful SetClipboardData transfers ownership to Windows.
-        if OpenClipboard(hwnd) == 0 {
-            return Err("剪贴板正被占用，请稍后再试。".into());
+    pub unsafe fn paint(&mut self, hwnd: HWND, s: &Scene<'_>) -> Result<(), String> {
+        let mut ps = PAINTSTRUCT::default();
+        let dc = BeginPaint(hwnd, &mut ps);
+        if dc.is_null() {
+            return Err("无法显示截图。".into());
         }
-        let result = publish(dib);
-        CloseClipboard();
+        let r = ps.rcPaint;
+        let result = self.render(s).and_then(|_| {
+            if BitBlt(
+                dc,
+                r.left,
+                r.top,
+                r.right - r.left,
+                r.bottom - r.top,
+                self.back.dc,
+                r.left,
+                r.top,
+                SRCCOPY,
+            ) == 0
+            {
+                Err("截图预览绘制失败。".into())
+            } else {
+                Ok(())
+            }
+        });
+        EndPaint(hwnd, &ps);
         result
     }
 }
 
-fn crop_bottom_up(source: &[u32], stride: usize, area: Area, pixels: &mut [u32]) {
-    // Standard positive-height CF_DIB rows run bottom to top. Screen captures
-    // can have undefined alpha, so make every exported pixel opaque.
-    for (row, dst) in pixels
-        .chunks_exact_mut(area.width as usize)
-        .rev()
-        .enumerate()
-    {
-        let start = (area.y as usize + row) * stride + area.x as usize;
-        for (out, &pixel) in dst.iter_mut().zip(&source[start..]) {
-            *out = pixel | 0xff00_0000;
-        }
+fn put_image(destination: &mut [u32], width: i32, area: Area, pixels: &[u32]) {
+    for (y, row) in pixels.chunks_exact(area.width as usize).enumerate() {
+        let first = ((area.y + y as i32) * width + area.x) as usize;
+        destination[first..first + row.len()].copy_from_slice(row)
     }
 }
 
-struct ClipboardBlock(HGLOBAL);
-
-impl ClipboardBlock {
-    unsafe fn new(size: usize) -> Result<Self, String> {
-        let handle = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, size);
-        if handle.is_null() {
-            return Err(MEMORY_ERROR.into());
-        }
-        Ok(Self(handle))
+fn crop_image(source: &[u32], stride: usize, area: Area) -> Image {
+    let mut pixels = Vec::with_capacity((area.width * area.height) as usize);
+    for y in area.y..area.bottom() {
+        let first = y as usize * stride + area.x as usize;
+        pixels.extend(
+            source[first..first + area.width as usize]
+                .iter()
+                .map(|p| p | 0xff00_0000),
+        );
     }
-
-    unsafe fn transfer(self, format: u32) -> Result<(), String> {
-        if SetClipboardData(format, self.0).is_null() {
-            return Err("无法将截图复制到剪贴板。".into());
-        }
-        std::mem::forget(self);
-        Ok(())
+    Image {
+        width: area.width,
+        height: area.height,
+        pixels,
     }
 }
 
-impl Drop for ClipboardBlock {
-    fn drop(&mut self) {
-        unsafe {
-            GlobalFree(self.0);
-        }
-    }
+fn visible_pixel(source: &[u32], bounds: Area, layer: Option<&Layer>, point: Point) -> u32 {
+    let p = bounds.clamp(point);
+    let (pixels, index) = if let Some(l) = layer.filter(|l| l.area.contains(p)) {
+        (
+            &l.image.pixels[..],
+            (p.1 - l.area.y) * l.area.width + p.0 - l.area.x,
+        )
+    } else {
+        (source, p.1 * bounds.width + p.0)
+    };
+    pixels[index as usize] & 0xffffff
 }
 
-unsafe fn publish(dib: ClipboardBlock) -> Result<(), String> {
-    if EmptyClipboard() == 0 {
-        return Err("无法更新剪贴板。".into());
-    }
-    #[cfg(feature = "acceptance")]
-    {
-        // Mark only our test frames so restoring the pre-test clipboard cannot
-        // overwrite a new image copied in another application.
-        let marker: Vec<_> = format!("VoXnip.Acceptance.{}\0", std::process::id())
-            .encode_utf16()
-            .collect();
-        for name in [
-            w!("ExcludeClipboardContentFromMonitorProcessing"),
-            w!("CanIncludeInClipboardHistory"),
-            w!("CanUploadToCloudClipboard"),
-            marker.as_ptr(),
-        ] {
-            let format = RegisterClipboardFormatW(name);
-            if format == 0 {
-                return Err("无法设置测试截图的剪贴板标记。".into());
-            }
-            ClipboardBlock::new(size_of::<u32>())?.transfer(format)?;
-        }
-    }
-    dib.transfer(CF_DIB)
-}
-
-// UI colors are supplied as #RRGGBB. Windows COLORREF stores red first.
 fn color(rgb: u32) -> COLORREF {
     rgb.swap_bytes() >> 8
 }
 
-unsafe fn rounded(dc: HDC, a: Area, radius: i32, fill: u32, edge: u32) {
-    SetDCPenColor(dc, color(edge));
-    SetDCBrushColor(dc, color(fill));
-    RoundRect(dc, a.x, a.y, a.right(), a.bottom(), 2 * radius, 2 * radius);
-}
-
-unsafe fn label(dc: HDC, a: Area, text: &str, size: i32, rgb: u32, lang: &str) {
-    let face = match lang {
+unsafe fn draw_label(dc: HDC, label: Label, language: &str) {
+    let face = match language {
         "zh" => w!("Microsoft YaHei UI"),
         "ja" => w!("Yu Gothic UI"),
         "ko" => w!("Malgun Gothic"),
         _ => w!("Segoe UI"),
     };
     let font = CreateFontW(
-        -size,
+        -label.size,
         0,
         0,
         0,
@@ -313,78 +441,19 @@ unsafe fn label(dc: HDC, a: Area, text: &str, size: i32, rgb: u32, lang: &str) {
         face,
     );
     let old = SelectObject(dc, font);
-    let text: Vec<_> = text.encode_utf16().collect();
-    SetTextColor(dc, color(rgb));
+    let text = label.text.encode_utf16().collect::<Vec<_>>();
+    SetTextColor(dc, color(label.color));
+    let alignment = if label.left { DT_LEFT } else { DT_CENTER };
     DrawTextW(
         dc,
         text.as_ptr(),
         text.len() as i32,
-        &mut a.rect(),
-        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        &mut label.area.rect(),
+        alignment | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
     );
     SelectObject(dc, old);
     DeleteObject(font);
 }
 
-unsafe fn draw_controls(dc: HDC, area: Area, l: Layout, options: &Options, hover: Option<Action>) {
-    let px = |n| l.px(n);
-    let accent = options.accent;
-    let brush = GetStockObject(DC_BRUSH);
-    SelectObject(dc, brush);
-    SelectObject(dc, GetStockObject(DC_PEN));
-    SetBkMode(dc, TRANSPARENT as i32);
-    SetDCBrushColor(dc, color(accent));
-    for offset in 0..px(options.edge).max(1) {
-        FrameRect(dc, &area.inset(-offset).rect(), brush);
-    }
-    if options.measure {
-        let size = format!("{} × {}", area.width, area.height);
-        rounded(dc, l.measure, px(6), 0x1b1e23, 0x43474e);
-        label(dc, l.measure, &size, px(13), 0xffffff, "en");
-    }
-    if !l.show_bar {
-        return;
-    }
-    let (panel, outline, ink, over) = if options.dark {
-        (0x232528, 0x494c51, 0xf4f5f6, 0x3b3e42)
-    } else {
-        (0xffffff, 0xd5dae0, 0x242831, 0xecf0f5)
-    };
-    rounded(dc, l.bar, px(18), panel, outline);
-    if hover == Some(Action::Cancel) {
-        rounded(dc, l.cancel, px(12), over, over);
-    }
-    label(dc, l.cancel, "×", px(24), ink, "en");
-    let fill = if hover == Some(Action::Copy) {
-        accent - ((accent & 0xf0f0f0) >> 4)
-    } else {
-        accent
-    };
-    rounded(dc, l.copy, px(12), fill, fill);
-    let lang = options.lang.split('-').next().unwrap_or_default();
-    let copy = match lang {
-        "zh" => "复制",
-        "fr" => "Copier",
-        "ja" => "コピー",
-        "es" => "Copiar",
-        "ko" => "복사",
-        _ => "Copy",
-    };
-    label(dc, l.copy, copy, px(14), 0x141820, lang);
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn clipboard_preserves_color_and_excludes_unselected_pixels() {
-        let desktop = [
-            0, 0, 0, 0, 0, 0x010203, 0x88abcdef, 0, 0, 0x123456, 0x654321, 0,
-        ];
-        let mut copy = [0; 4];
-        crop_bottom_up(&desktop, 4, Area::new(1, 1, 2, 2), &mut copy);
-        assert_eq!(copy, [0xff123456, 0xff654321, 0xff010203, 0xffabcdef]);
-        assert_eq!(color(0x82d3ff), 0xffd382);
-    }
-}
+mod tests;

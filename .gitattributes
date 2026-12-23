@@ -1,0 +1,19 @@
+# Language totals describe shipped code, not the Windows proof of concept,
+# desktop test harness, frozen mock interactions, or media demonstrations.
+src/** linguist-detectable=false
+tests/** linguist-detectable=false
+desktop/check/** linguist-detectable=false
+desktop/check-*.cjs linguist-detectable=false
+desktop/design/** linguist-documentation
+motion/** linguist-detectable=false
+speech/** linguist-detectable=false
+prototype/app.js linguist-detectable=false
+prototype/canvas.js linguist-detectable=false
+prototype/material.js linguist-detectable=false
+prototype/material.css linguist-detectable=false
+prototype/preferences.js linguist-detectable=false
+prototype/ui.js linguist-detectable=false
+prototype/shell.html linguist-detectable=false
+prototype/verify*.cjs linguist-detectable=false
+prototype/build.cjs linguist-detectable=false
+prototype/vendor/** linguist-vendored
