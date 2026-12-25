@@ -45,6 +45,8 @@ const stock = [
   'Clapperboard',
   'Puzzle',
   'ScanText',
+  'Table2',
+  'Palette',
   'QrCode',
   'GalleryVerticalEnd',
   'Mic',

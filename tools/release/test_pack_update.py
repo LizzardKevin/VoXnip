@@ -77,7 +77,7 @@ class ReleaseTests(unittest.TestCase):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
         subprocess.run([sys.executable, "-B", HERE / "pack_update.py", "--version", "0.1.1",
-                        "--portable", self.portable, "--desktop", self.desktop,
+                        "--portable", self.portable,
                         "--key-file", self.key, "--out", self.out], check=True)
         manifest = (self.out / "voxnip-update.json").read_bytes()
         signature = base64.b64decode((self.out / "voxnip-update.sig").read_bytes(), validate=True)
@@ -87,13 +87,15 @@ class ReleaseTests(unittest.TestCase):
             public.verify(signature, manifest)
         with self.assertRaises(InvalidSignature):
             public.verify(signature, b"VoXnip desktop update v1\0" + manifest + b"\n")
-        self.assertEqual(len(list(self.out.iterdir())), 4)
-        artifacts = {}
-        for kind, source in (("desktop", self.desktop), ("portable", self.portable)):
-            name = f"VoXnip-0.1.1-windows-x64-{kind}.exe"
-            data = source.read_bytes()
-            self.assertEqual((self.out / name).read_bytes(), data)
-            artifacts[kind] = {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        self.assertEqual(len(list(self.out.iterdir())), 3)
+        name = "VoXnip-0.1.1-windows-x64-portable.exe"
+        data = self.portable.read_bytes()
+        self.assertEqual((self.out / name).read_bytes(), data)
+        self.assertFalse(any(self.out.glob("*-desktop.exe")))
+        artifacts = {
+            "portable": {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()},
+            "desktop": {"name": "VoXnip-0.1.1-windows-x64-desktop.exe", "size": 1, "sha256": "0" * 64},
+        }
         self.assertEqual(json.loads(manifest.decode("utf-8")), {
             "format": 1, "product": "VoXnip", "version": "0.1.1",
             "target": "windows-x86_64", "artifacts": artifacts,
@@ -101,7 +103,7 @@ class ReleaseTests(unittest.TestCase):
 
     def reject(self, version="0.1.1"):
         with patch.object(pack, "sign") as signer, self.assertRaises(ValueError):
-            pack.build(version, self.desktop, self.portable, self.out, self.key)
+            pack.build(version, self.portable, self.out, self.key)
         signer.assert_not_called()
         self.assertFalse(self.out.exists())
 
@@ -111,38 +113,36 @@ class ReleaseTests(unittest.TestCase):
                 self.reject(version)
 
     def test_wrong_product_marker_or_architecture(self):
-        data = self.binary
+        data = self.portable.read_bytes()
         pe = struct.unpack_from("<I", data, 60)[0]
         for case, invalid in {
             "产品名": data.replace("VoXnip".encode("utf-16le"), "Other!".encode("utf-16le")),
             "无发布标记": data.replace(b"VoXnip update", b"VoXnip sample"),
-            "两个标记": data + b"VoXnip update v1: portable\0",
-            "同一版": self.portable.read_bytes(),
+            "两个标记": data + b"VoXnip update v1: desktop\0\0",
+            "旧版非便携程序": self.desktop.read_bytes(),
             "截断": data[:pe + 12],
             "非 x64": data[:pe + 4] + b"\x4c\x01" + data[pe + 6:],
         }.items():
             with self.subTest(case=case):
-                self.desktop.write_bytes(invalid)
+                self.portable.write_bytes(invalid)
                 self.reject()
 
     def test_swapped_channels_and_conflicting_paths(self):
-        self.desktop, self.portable = self.portable, self.desktop
+        self.portable = self.desktop
         self.reject()
-        self.desktop = self.portable
-        self.reject()
-        self.desktop = self.key
+        self.portable = self.key
         self.reject()
 
     def test_signing_failure_and_existing_output(self):
         with patch.object(pack, "sign", side_effect=ValueError("签名失败")), self.assertRaisesRegex(
                 ValueError, "签名失败"):
-            pack.build("0.1.1", self.desktop, self.portable, self.out, self.key)
+            pack.build("0.1.1", self.portable, self.out, self.key)
         self.assertFalse(self.out.exists())
         self.out.mkdir()
         old = self.out / "voxnip-update.json"
         old.write_bytes(b"keep")
         with self.assertRaisesRegex(ValueError, "新目录"):
-            pack.build("0.1.1", self.desktop, self.portable, self.out, self.key)
+            pack.build("0.1.1", self.portable, self.out, self.key)
         self.assertEqual(old.read_bytes(), b"keep")
 
 

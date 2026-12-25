@@ -62,6 +62,8 @@ impl Scratch {
 pub(super) struct Pipeline {
     shaders: [ID3D11ComputeShader; 3],
     constants: ID3D11Buffer,
+    sampler: ID3D11SamplerState,
+    params: [[f32; 4]; 35],
     scratch: Option<Scratch>,
 }
 
@@ -72,10 +74,24 @@ impl Pipeline {
             device.CreateComputeShader(bytecode, None, Some(&mut program))?;
             program.ok_or_else(Error::empty)
         };
+        let mut sampler = None;
+        device.CreateSamplerState(
+            &D3D11_SAMPLER_DESC {
+                Filter: D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
+                AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressV: D3D11_TEXTURE_ADDRESS_CLAMP,
+                AddressW: D3D11_TEXTURE_ADDRESS_CLAMP,
+                ComparisonFunc: D3D11_COMPARISON_NEVER,
+                MaxAnisotropy: 1,
+                ..Default::default()
+            },
+            Some(&mut sampler),
+        )?;
         let mut constants = None;
+        let params = [[0f32; 4]; 35];
         device.CreateBuffer(
             &D3D11_BUFFER_DESC {
-                ByteWidth: 48,
+                ByteWidth: std::mem::size_of_val(&params) as u32,
                 BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
                 ..Default::default()
             },
@@ -89,8 +105,35 @@ impl Pipeline {
                 shader(include_bytes!(concat!(env!("OUT_DIR"), "/refract.cso")))?,
             ],
             constants: constants.ok_or_else(Error::empty)?,
+            sampler: sampler.ok_or_else(Error::empty)?,
+            params,
             scratch: None,
         })
+    }
+
+    fn kernel(&mut self, glass: &crate::optics::Glass) -> Result<()> {
+        if glass.scale == self.params[1][1] {
+            return Ok(());
+        }
+        self.params[1][1] = glass.scale;
+        self.params[2..].fill([0.; 4]);
+        for (idx, sigma) in glass.sigmas(true).into_iter().enumerate() {
+            let weights = crate::optics::gaussian(sigma);
+            let n = idx * 2;
+            self.params[2][n] = weights[0];
+            if idx == 0 {
+                self.params[1][3] = ((weights.len() - 1).div_ceil(2)) as f32;
+            }
+            // Linear interpolation at b/(a+b) combines a pair of taps,
+            // so the shader can accumulate both with a single filtered read.
+            for (i, pair) in weights[1..].chunks(2).enumerate() {
+                let slot = self.params.get_mut(i + 3).ok_or_else(Error::empty)?;
+                let b = pair.get(1).copied().unwrap_or(0.);
+                slot[n] = pair[0] + b;
+                slot[n + 1] = (i * 2 + 1) as f32 + b / slot[n];
+            }
+        }
+        Ok(())
     }
 }
 
@@ -109,26 +152,22 @@ impl Device {
                 self.lens = Some(Pipeline::new(&self.device)?);
             }
             let pipeline = self.lens.as_mut().unwrap();
+            pipeline.kernel(glass)?;
             let (width, height) = pipeline.scratch.as_ref().map_or((0, 0), |s| s.size);
             if w > width || h > height {
                 pipeline.scratch = Some(Scratch::new(&self.device, width.max(w), height.max(h))?);
             }
             let s = pipeline.scratch.as_ref().unwrap();
             let rect = region(Area::new(0, 0, w, h));
-            let params = [
+            let params = &mut pipeline.params;
+            params[0] = [
                 w as f32,
                 h as f32,
-                w as f32 / 2.,
-                h as f32 / 2.,
-                0.,
-                0.,
-                (radius as f32).min(w.min(h) as f32 / 2.),
-                glass.scale,
-                glass.dark as u8 as f32,
-                0.,
-                0.,
-                0.,
+                1. / s.size.0 as f32,
+                1. / s.size.1 as f32,
             ];
+            params[1][0] = (radius as f32).min(w.min(h) as f32 / 2.);
+            params[1][2] = glass.dark as u8 as f32;
             let ctx = &self.ctx;
             ctx.UpdateSubresource(
                 &s.source.texture,
@@ -140,6 +179,7 @@ impl Device {
             );
             ctx.UpdateSubresource(&pipeline.constants, 0, None, params.as_ptr().cast(), 0, 0);
             ctx.CSSetConstantBuffers(0, Some(&[Some(pipeline.constants.clone())]));
+            ctx.CSSetSamplers(0, Some(&[Some(pipeline.sampler.clone())]));
             let pass = |index: usize,
                         pair: Option<&[Texture; 2]>,
                         outputs: [Option<ID3D11UnorderedAccessView>; 2]| {

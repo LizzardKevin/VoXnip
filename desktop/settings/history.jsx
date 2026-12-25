@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
 import { Row, Section, Select } from './controls'
+import { Stitch } from './stitch'
 import { SettingsSheet } from './plugin-settings'
 
 export function History() {
   const { t, values, set } = useHub()
+  const [joining, join] = useState(false)
   const [open, show] = useState(false)
   const [confirm, ask] = useState(false)
   const items = { final: t('仅保留成图'), editable: t('原图与批注'), off: t('不再记录') }
@@ -18,8 +20,8 @@ export function History() {
       <Row label={t('最近截图')} mark="Images" keywords={[t('拼接所选'), t('继续标注'), t('查看历史')]}>
         <button className="quiet" data-action="history" onClick={() => show(true)}>{t('查看历史')}</button>
       </Row>
-      {open && <SettingsSheet title={t('最近截图')} close={() => confirm ? ask(false) : show(false)}>
-        <Gallery confirm={confirm} ask={ask} />
+      {open && <SettingsSheet title={t(joining ? '拼接预览' : '最近截图')} close={() => joining ? join(false) : confirm ? ask(false) : show(false)}>
+        <Gallery confirm={confirm} ask={ask} joining={joining} join={join} />
       </SettingsSheet>}
     </Section>
   )
@@ -67,7 +69,7 @@ const errors = {
   saveFailed: '无法保存，请检查保存位置。',
   editFailed: '无法打开编辑器，请检查屏幕尺寸。',
   tooLarge: '所选图片过大，请减少图片数量。',
-  unavailable: '请先在插件页启用拼接。',
+  unavailable: '请在插件页启用对应的工具。',
 }
 const actions = [
   ['copy', 'Copy', '复制图片'],
@@ -77,7 +79,7 @@ const actions = [
   ['delete', 'Trash2', '删除记录'],
 ]
 
-function Gallery({ confirm, ask }) {
+function Gallery({ confirm, ask, joining, join }) {
   const { t, values, afterSave } = useHub()
   const [catalog, update] = useState(null)
   const [active, setActive] = useState(null)
@@ -85,6 +87,7 @@ function Gallery({ confirm, ask }) {
   const [busy, setBusy] = useState(false)
   const [notice, notify] = useState('')
   const entries = catalog?.entries ?? []
+  const multi=catalog?.stitch
   const item = entries.find((entry) => entry.id === active) ?? entries[0]
   const date = new Intl.DateTimeFormat(document.documentElement.lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   const load = async () => {
@@ -104,27 +107,38 @@ function Gallery({ confirm, ask }) {
   }
   async function act(op) {
     if (busy) return
+    if (op === 'stitch') {
+      notify('')
+      return join(true)
+    }
     if (op === 'delete' && !confirm) return ask(true)
     setBusy(true)
     ask(false)
     notify('')
     try {
-      await afterSave('history_action', { op, ids: op === 'stitch' ? selected : [item.id] })
-      if (['stitch', 'delete', 'edit'].includes(op)) {
+      await afterSave('history_action', { op, ids: [item.id] })
+      if (['delete', 'edit'].includes(op)) {
         const next = await load()
-        if (op === 'stitch') select([])
         const index = op === 'delete' ? entries.indexOf(item) : 0
         setActive((next.entries[index] ?? next.entries.at(-1))?.id)
       }
       if (op === 'copy') notify('图片已复制')
       if (op === 'save') notify('图片已保存')
-      if (op === 'pin' || (op === 'stitch' && values.history === 'off')) notify('已贴到桌面')
+      if (op === 'pin') notify('已贴到桌面')
     } catch (e) {
       notify(errors[e] ?? '未能完成操作，请重试。')
     } finally {
       setBusy(false)
     }
   }
+  if (joining) return <Stitch ids={selected} select={select} Picture={Picture} errors={errors}
+    back={() => join(false)} done={async () => {
+      const next = await load()
+      select([])
+      setActive(next.entries[0]?.id)
+      notify(values.history === 'off' ? '已贴到桌面' : '拼接图已加入历史')
+      join(false)
+    }} />
   return (
     <div className="history-view" aria-busy={busy}>
       {!item ? <p role="status">{notice ? t(notice) : catalog && t('暂无截图')}</p> : <>
@@ -139,8 +153,8 @@ function Gallery({ confirm, ask }) {
                     <Picture id={id} thumb />
                     <span>{time}<small>{width} × {height} {editable && <I name="SquarePen" size={13} />}</small></span>
                   </button>
-                  {catalog.stitch && <button className="history-check" role="checkbox" aria-checked={order >= 0}
-                    aria-label={t('选择拼接顺序') + ' · ' + time} disabled={busy || (order < 0 && selected.length >= 16)}
+                  {multi && <button className="history-check" role="checkbox" aria-checked={order >= 0}
+                    aria-label={t('按顺序选择图片') + ' · ' + time} disabled={busy || (order < 0 && selected.length >= 16)}
                     onClick={() => {
                       choose(id)
                       select(order >= 0 ? selected.filter((n) => n !== id) : [...selected, id])
@@ -170,7 +184,7 @@ function Gallery({ confirm, ask }) {
         </div>
       </>}
       {item && <p role="status">{busy ? '…' : t(notice || (catalog.failed ? '最近一次截图未能存入历史，请检查磁盘空间。'
-        : catalog.stitch ? '按勾选顺序拼接 2 至 16 张成图。' : '请先在插件页启用拼接。'))}</p>}
+        : catalog.stitch ? '按勾选顺序拼接 2 至 16 张成图。' : ''))}</p>}
       {!item && catalog?.failed && <p role="alert">{t('最近一次截图未能存入历史，请检查磁盘空间。')}</p>}
     </div>
   )

@@ -9,7 +9,7 @@
     "es": "Texto, escritura y QR",
     "ko": "텍스트·손글씨·QR 인식"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"

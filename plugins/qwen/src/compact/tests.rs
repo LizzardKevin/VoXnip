@@ -647,3 +647,243 @@ fn read_selection_returns_only_multilingual_original_text() {
         Err("invalid")
     );
 }
+
+#[test]
+fn shorten_keeps_the_status_and_every_locked_restriction() {
+    let description =
+        "我觉得这里就是这个保存按钮现在有一点点太靠右边了，我想要把这个保存按钮往左边移动 8px";
+    let suffix = "，其他地方保持不变，不要调整其他地方。";
+    let input = job(
+        "shorten",
+        json!({"text":format!("{description}{suffix}"),"preserve":["8px","不要调整其他地方"]}),
+    );
+    let body = "这里保存按钮太靠右，往左移 8px";
+    let (result, request) = invoke(input.clone(), json!({"text":body}));
+    let sent: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(sent["text"], description);
+    assert_eq!(result.unwrap()["text"], format!("我觉得{body}{suffix}"));
+    for wrong in [
+        "保存按钮左移8px", // lost the actual rightward displacement
+        "这里保存按钮太靠右，往左移 8pt",
+        "这里保存按钮太靠右，往左移 18px",
+        "这里保存按钮太靠右，往右移 8px",
+        "这里保存太靠右，往左移 8px",
+        "这里保存按钮太靠右，往左移 8px，改图标",
+    ] {
+        assert_eq!(
+            invoke(input.clone(), json!({"text":wrong})).0,
+            Err("unchanged"),
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
+fn repeated_terms_in_a_locked_suffix_stay_exact_and_only_one_model_call_is_made() {
+    let input = job(
+        "shorten",
+        json!({
+            "text":"麻烦把这个图标往下移动 12px，别动边框；品牌名 FooBar 不变。不要改变 #00AACC。",
+            "terms":["图标","FooBar"],"preserve":["#00AACC","12px"]
+        }),
+    );
+    let (result, request) = invoke(input, json!({"text":"图标下移12px。"}));
+    let sent: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(sent["glossary"], json!(["图标"]));
+    assert_eq!(sent["protected"], json!(["12px"]));
+    assert_eq!(
+        result.unwrap()["text"],
+        "图标下移12px，别动边框；品牌名 FooBar 不变。不要改变 #00AACC。"
+    );
+    for note in [
+        "请把「第一行，不要改」作为标题，不要动颜色。",
+        "请调整标题，字号不要改。\n第二行也要保留。",
+        "位置を調整，変更しない。",
+    ] {
+        let (_, request) = invoke(job("shorten", json!({"text":note})), json!({"text":note}));
+        let data: Value =
+            serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(data["text"], note);
+    }
+}
+
+#[test]
+fn fit_preserves_every_retained_object_and_rejects_an_impossible_budget() {
+    let original = "请将页面右侧的蓝色按钮往左移动 16px，保留原来的文字和图标。";
+    let input = |n| job("fit", json!({"text":original,"maxChars":n}));
+    let full = "页面右侧蓝色按钮左移 16px，保留文字和图标。";
+    let (result, request) = invoke(input(22), json!({"text":full}));
+    assert_eq!(
+        result.unwrap()["text"],
+        "页面右侧蓝色按钮左移16px，保留文字和图标"
+    );
+    let data: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["required"], json!(["保留原来的文字和图标"]));
+    assert_eq!(data["maxChars"], 22);
+    let relative = "右侧蓝色按钮左移16px，保留文字和图标。";
+    assert_eq!(
+        invoke(input(22), json!({"text":relative})).0.unwrap()["text"],
+        "页面右侧蓝色按钮左移16px，保留文字和图标"
+    );
+    let ambiguous = job(
+        "fit",
+        json!({"text":"请把页面右侧的按钮和对话框右侧的文字左移16px","maxChars":22}),
+    );
+    assert_eq!(
+        invoke(ambiguous, json!({"text":"右侧按钮和右侧文字左移16px"})).0,
+        Err("unchanged")
+    );
+    assert_eq!(
+        invoke(input(28), json!({"text":full})).0.unwrap()["text"],
+        full
+    );
+    assert_eq!(invoke(input(10), json!({"text":full})).0, Err("unchanged"));
+    for bad in [
+        "右侧蓝色按钮左移16px",
+        "右侧蓝色按钮左移16px，保留文字",
+        "右侧蓝色按钮左移16px，保留图标",
+        "右侧蓝按钮左移16px，保留文字和图标",
+        "右侧红色按钮左移16px，保留文字和图标",
+        "右侧蓝色左移16px，保留文字和图标",
+        "右侧蓝色按钮左移16，保留文字和图标",
+        "右侧蓝色按钮右移16px，保留文字和图标",
+    ] {
+        assert_eq!(
+            invoke(input(28), json!({"text":bad})).0,
+            Err("unchanged"),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn compact_does_not_misapply_fit_or_shortening_to_correction_or_long_notes() {
+    let original = "请把右边的按扭向下移动 16px，背景颜色不要改。";
+    let fixed = "请把右边的按钮向下移动 16px，背景颜色不要改。";
+    let input = job(
+        "correct",
+        json!({"text":original,"terms":["按钮"],"preserve":["16px"]}),
+    );
+    let (corrected, request) = invoke(input, json!({"text":fixed}));
+    assert_eq!(corrected.unwrap()["text"], fixed);
+    let data: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["text"], original);
+
+    let long = "图标的位置离上边缘太近，想让它往下移动 16px。请始终保留文字和颜色，不要删除按钮。";
+    let input = job("shorten", json!({"text":long,"longForm":true}));
+    let (_, request) = invoke(input, json!({"text":long}));
+    let data: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["text"], long);
+    assert!(data["anchors"].is_array());
+}
+
+#[test]
+fn chinese_pixel_spelling_remains_compatible_with_host_digit_checks() {
+    let source = "麻烦把标题往下移动六个像素，再把图标右移 12px，别动背景。";
+    let input = job("shorten", json!({"text":source}));
+    let good = "标题下移6px，再把图标右移12px";
+    assert_eq!(
+        invoke(input.clone(), json!({"text":good})).0.unwrap()["text"],
+        "标题下移六个像素，再把图标右移12px，别动背景。"
+    );
+    for changed in [
+        "标题下移7px，再把图标右移12px",
+        "标题下移6pt，再把图标右移12px",
+        "标题下移12px，再把图标右移6px",
+    ] {
+        assert_eq!(
+            invoke(input.clone(), json!({"text":changed})).0,
+            Err("unchanged")
+        );
+    }
+}
+
+#[test]
+fn fitting_an_attribute_must_retain_the_named_owner_even_without_an_explicit_term() {
+    let original = "请把菜单栏的背景颜色改成 #102030，保留原有的文字和图标。";
+    let input = job(
+        "fit",
+        json!({"text":original,"maxChars":26,"preserve":["#102030"]}),
+    );
+    let full = "菜单栏背景颜色改成#102030，保留文字和图标";
+    let (out, request) = invoke(input.clone(), json!({"text":full}));
+    assert_eq!(out.unwrap()["text"], full);
+    let data: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["targets"], json!(["菜单栏"]));
+    for bad in [
+        "背景#102030，保留文字和图标。",
+        "菜单背景颜色#102030，保留文字和图标。",
+        "菜单栏背景颜色#102030，保留图标。",
+        "菜单栏背景颜色#102031，保留文字和图标。",
+    ] {
+        assert_eq!(
+            invoke(input.clone(), json!({"text":bad})).0,
+            Err("unchanged")
+        );
+    }
+}
+
+#[test]
+fn prose_keeps_the_named_ordinal_and_does_not_turn_a_near_miss_into_a_fact() {
+    let original="第三次考察的开始时间是在2021年的冬天，十二名考察队员来到山里。连日的自然降雨几乎淹没了整条山路。大家最后都平安返回营地。";
+    let input = job("shorten", json!({"text":original,"longForm":true}));
+    let full = "第三次考察始于2021年冬，十二名队员进山。雨水几乎淹没山路，最后全员平安返回营地。";
+    let (result, request) = invoke(input.clone(), json!({"text":full}));
+    assert_eq!(result.unwrap()["text"], full);
+    let data: Value =
+        serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(data["topic"], "第三次考察");
+    for bad in [
+        full.replace("第三次考察", "第三次登山"),
+        full.replace("第三次", ""),
+        full.replace("十二名", "十三名"),
+        full.replace("几乎", ""),
+    ] {
+        assert_eq!(
+            invoke(input.clone(), json!({"text":bad})).0,
+            Err("unchanged")
+        );
+    }
+}
+
+#[test]
+fn personal_terms_keep_their_multiplicity_even_when_the_speaker_repeats_a_noun() {
+    let original = "我觉得这个图标太靠右了，请把图标往左边移动 8px，背景不要改。";
+    let input = job("shorten", json!({"text":original,"terms":["图标"]}));
+    let once = "图标太靠右，左移8px";
+    assert_eq!(
+        invoke(input.clone(), json!({"text":once})).0,
+        Err("unchanged")
+    );
+    let twice = "图标太靠右，图标左移8px";
+    assert_eq!(
+        invoke(input, json!({"text":twice})).0.unwrap()["text"],
+        "我觉得图标太靠右，图标左移8px，背景不要改。"
+    );
+}
+
+#[test]
+fn dropping_a_condition_or_a_degree_of_uncertainty_is_not_a_shortening() {
+    for (original, changed) in [
+        (
+            "如果文字溢出，请把按钮往下移动 12px",
+            "文字溢出，按钮下移12px",
+        ),
+        (
+            "提示可能遮挡标题，麻烦把它往左移动 4px",
+            "提示遮挡标题，往左移4px",
+        ),
+        ("只有报错时才需要显示图标", "报错时显示图标"),
+    ] {
+        for op in ["shorten", "fit"] {
+            let input = job(op, json!({"text":original}));
+            assert_eq!(invoke(input, json!({"text":changed})).0, Err("unchanged"));
+        }
+    }
+}

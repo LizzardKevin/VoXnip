@@ -1,38 +1,43 @@
 // Same panel optics as optics.rs. Input is the visible, redacted panel only.
 cbuffer Lens : register(b0) {
-    float2 size, extent;
-    float2 offset;
-    float radius, scale;
-    float dark;
-    float3 padding;
+    float2 size, texel;
+    float radius, scale, dark, pairs;
+    // Adjacent Gaussian taps share one hardware-filtered fetch.
+    float4 kernel[33];
 };
 Texture2D<float4> source : register(t0);
 Texture2D<float4> low : register(t1);
 Texture2D<float4> high : register(t2);
 RWTexture2D<float4> dst : register(u0);
 RWTexture2D<float4> fine : register(u1);
+SamplerState linearClamp : register(s0);
 
-int2 pin(int2 p) { return clamp(p, 0, int2(size) - 1); }
+float3 sampleAt(Texture2D<float4> img, float2 p) {
+    // The scratch surface can be larger than the active glass patch.
+    float2 uv=(clamp(p, 0, size-1)+0.5)*texel;
+    return img.SampleLevel(linearClamp, uv, 0).rgb;
+}
+
+float3 around(Texture2D<float4> img, float2 p, float2 offset) {
+    return sampleAt(img,p-offset) + sampleAt(img,p+offset);
+}
 
 void blur(int2 p, int2 axis, bool first) {
     if (any(p >= int2(size))) return;
-    float3 a = first ? source[p].bgr : low[p].rgb;
-    float3 b = first ? a : high[p].rgb;
-    float2 sum = 1;
-    float2 sigma = scale * float2(2.5, 0.5);
-    int2 limit = int2(ceil(4 * sigma));
-    for (int i = 1; i <= limit.x; ++i) {
-        int2 l = pin(p - axis * i), r = pin(p + axis * i);
-        float2 x = i / sigma;
-        float2 k = exp(-0.5 * x * x);
-        a += (first ? source[l].bgr + source[r].bgr : low[l].rgb + low[r].rgb) * k.x;
-        if (i <= limit.y)
-            b += (first ? source[l].bgr + source[r].bgr : high[l].rgb + high[r].rgb) * k.y;
-        else k.y = 0;
-        sum += 2 * k;
+    float3 center = first ? source[p].bgr : low[p].rgb;
+    float3 a = center * kernel[0].x;
+    float3 b = (first ? center : high[p].rgb) * kernel[0].z;
+    [loop] for (int i = 1; i <= int(pairs); ++i) {
+        float4 tap = kernel[i];
+        float2 offset = axis * tap.y;
+        a += (first ? around(source,p,offset).bgr : around(low,p,offset)) * tap.x;
+        if (tap.z > 0) {
+            offset = axis * tap.w;
+            b += (first ? around(source,p,offset).bgr : around(high,p,offset)) * tap.z;
+        }
     }
-    dst[p] = float4(a / sum.x, 1);
-    fine[p] = float4(b / sum.y, 1);
+    dst[p] = float4(a, 1);
+    fine[p] = float4(b, 1);
 }
 
 [numthreads(8, 8, 1)]
@@ -40,21 +45,14 @@ void horizontal(uint3 id : SV_DispatchThreadID) { blur(id.xy, int2(1,0), true); 
 [numthreads(8, 8, 1)]
 void vertical(uint3 id : SV_DispatchThreadID) { blur(id.xy, int2(0,1), false); }
 
-float3 sampleAt(Texture2D<float4> img, float2 uv) {
-    uv = clamp(uv, 0, size - 1);
-    int2 p = int2(uv), q = pin(p + 1);
-    float2 f = frac(uv);
-    return lerp(lerp(img[p].rgb, img[int2(q.x,p.y)].rgb, f.x),
-                lerp(img[int2(p.x,q.y)].rgb, img[q].rgb, f.x), f.y);
-}
-
 float sq(float x) { return x*x; }
 
 [numthreads(8, 8, 1)]
 void refract(uint3 id : SV_DispatchThreadID) {
     int2 p = id.xy;
     if (any(p >= int2(size))) return;
-    float2 pos = p + offset + 0.5 - extent;
+    float2 extent = size * 0.5;
+    float2 pos = p + 0.5 - extent;
     float2 uv = abs(pos) - extent + radius;
     float2 v = max(uv, 0);
     float len = length(v);
@@ -73,16 +71,16 @@ void refract(uint3 id : SV_DispatchThreadID) {
     }
     float3 weights = float3(0.2126, 0.7152, 0.0722);
     float luma = dot(weights, seen);
-    float3 scene = lerp(luma.xxx, seen, 1.36);
-    float trans = 0.94 * rsqrt(1 + 6.9 * dot(weights, scene * scene));
+    float3 scene = lerp(luma.xxx, seen, 1.44);
+    float trans = 0.98 * rsqrt(1 + 7.45 * dot(weights, scene * scene));
     float3 tint = dark ? lerp(float3(0.065,0.09,0.126), scene, lerp(trans, 1, 0.77 * curve))
-                       : lerp(float3(0.97,0.982,1), scene, 0.40 + 0.21 * luma + 0.38 * curve);
+                       : lerp(float3(0.97,0.982,1), scene, 0.414 + 0.21 * luma + 0.367 * curve);
     float z = d / scale;
     float light = -dot(n, float2(0.52, 0.854));
     float spec = pow(abs(light), 5);
-    float rim = exp(-sq((z - 0.67) / 0.68));
-    float reflectance = rim * (0.25 + 0.48 * spec + 0.15 * max(light,0))
-                      + curve * (0.023 + 0.13 * spec + 0.06 * max(light,0));
+    float rim = exp(-sq((z - 0.59) / 0.64));
+    float reflectance = rim * (0.16 + 0.47 * spec + 0.24 * max(light,0))
+                      + curve * (0.017 + 0.125 * spec + 0.053 * max(light,0));
     float3 col = lerp(tint, float3(0.95,0.985,1), saturate(reflectance));
     col *= 1 - 0.115 * exp(-sq((z - 2.1) / 1.35));
     col += 0.011 * (1 - pos.y / extent.y);

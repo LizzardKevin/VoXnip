@@ -1,62 +1,46 @@
 import { useLayoutEffect, useRef } from 'react'
-import { stepSpring } from '../../prototype/vendor/liquid-glass/controls/glass/physics'
+import { PRESS, stepSpring } from '../../prototype/vendor/liquid-glass/controls/glass/physics'
 
-// Animate the lens on its own. Text, tab order and click targets stay put.
-// Reuse the upstream spring, with more damping for longer distances.
-const travel = []
-for (let frame = 0; frame <= 24; frame++) {
-  const spring = { x: 1, v: 0 }
-  stepSpring(spring, 0, 23, 0.78, frame / 60)
-  travel.push(frame === 24 ? 0 : spring.x)
+// Sample the upstream dynamics once. The compositor then interpolates at the
+// display's own refresh rate, including when the settings page is mounting.
+function springTiming(omega, zeta) {
+  const points = []
+  for (let frame = 0; frame < 24; frame++) {
+    const spring = { x: 0, v: 0 }
+    stepSpring(spring, 1, omega, zeta, frame / 60)
+    points.push(spring.x.toFixed(4))
+  }
+  return 'linear(' + points.join(',') + ',1)'
 }
 
+export const pressTiming = springTiming(PRESS.omega, PRESS.zeta)
+const travel = springTiming(23, 0.78)
 const reduced = matchMedia('(prefers-reduced-motion:reduce)')
+
 export function useGlassMotion(enabled) {
   const root = useRef(null)
   const previous = useRef(new WeakMap())
   useLayoutEffect(() => {
-    if (!enabled) return
-    const node = root.current
-    let hot
-    function leave() {
-      hot?.style.removeProperty('--beam')
-      hot = null
-    }
-    function move(event) {
-      if (reduced.matches) return
-      const target = event.target.closest('button,.menu-select,.slot')
-      if (hot !== target) leave()
-      if (!target || target.disabled) return
-      hot = target
-      const box = hot.getBoundingClientRect()
-      hot.style.setProperty('--beam', Math.round(event.clientX - box.left) + 'px')
-    }
-    node.addEventListener('pointermove', move)
-    node.addEventListener('pointerleave', leave)
-    return () => {
-      leave()
-      node.removeEventListener('pointermove', move)
-      node.removeEventListener('pointerleave', leave)
-    }
-  }, [enabled])
-
-  useLayoutEffect(() => {
+    const moving = enabled && !reduced.matches
     for (const button of root.current.querySelectorAll('nav [aria-current],.segment [aria-pressed=true]')) {
       const group = button.parentElement
       const last = previous.current.get(group)
-      if (last?.button === button) continue
+      if (moving && last?.button === button) continue
       last?.animation?.cancel()
       let animation
-      if (enabled && !reduced.matches && last?.button.isConnected) {
-        const from = last.button,
-          to = button
-        const dx = from.offsetLeft - to.offsetLeft,
-          dy = from.offsetTop - to.offsetTop
-        const scale = from.offsetWidth / to.offsetWidth - 1
-        const frames = travel.map((t) => ({
-          transform: `translate(${dx * t}px,${dy * t}px) scaleX(${1 + scale * t})`,
-        }))
-        animation = to.animate(frames, { duration: 400, pseudoElement: '::before' })
+      if (moving && last?.button.isConnected) {
+        // Move just the curved plate. The text, hit areas and keyboard focus stay put.
+        const dx = last.button.offsetLeft - button.offsetLeft
+        const dy = last.button.offsetTop - button.offsetTop
+        const scale = last.button.offsetWidth / button.offsetWidth
+        animation = button.animate(
+          { transform: [`translate(${dx}px,${dy}px) scaleX(${scale})`, 'translate(0,0) scaleX(1)'] },
+          {
+            duration: Math.min(320, 200 + Math.hypot(dx, dy) * 0.5),
+            easing: travel,
+            pseudoElement: '::before',
+          }
+        )
       }
       previous.current.set(group, { button, animation })
     }

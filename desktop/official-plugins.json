@@ -1,0 +1,9 @@
+{
+  "qwen": "Agent-llama3",
+  "recognition": "Recognition",
+  "translate": "Translate",
+  "redact": "Redact",
+  "stitch": "Stitch",
+  "table": "Table",
+  "palette": "Palette"
+}

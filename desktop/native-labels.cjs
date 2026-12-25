@@ -8,6 +8,8 @@ const shared =
 shared.push('圈注 · 文字', '圈注 · 语音', '序号 · 文字', '序号 · 语音', '折线箭头')
 const lang = ['en', 'fr', 'ja', 'es', 'ko']
 const labels = {
+  "生成色卡": ["Color palette", "Nuancier", "カラーパレット", "Paleta de colores", "색상 팔레트"],
+  "提取表格": ["Extract table", "Extraire le tableau", "表を抽出", "Extraer tabla", "표 추출"],
   '无法读取选区，请检查视觉模型或指定原文语言':['Check the vision model or choose a source language.', 'Vérifiez le modèle visuel ou la langue source.', '画像モデルを確認するか、原文の言語を選んでください。','Revisa el modelo visual o el idioma de origen.', '시각 모델을 확인하거나 원문 언어를 선택하세요.'],
   '请重新选择较短的文字':['Select a shorter passage.', 'Sélectionnez un texte plus court.', '短い範囲を選んでください。', 'Selecciona un texto más corto.', '더 짧은 텍스트를 선택하세요.'],
   翻译所选文字: ['Translate selected text','Traduire la sélection','選択した文字を翻訳','Traducir selección','선택한 텍스트 번역'],

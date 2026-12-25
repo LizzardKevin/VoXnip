@@ -18,7 +18,7 @@ class NoticesTest(unittest.TestCase):
 
     def test_runtime_scope(self):
         for name in ("tauri", "jpeg-encoder", "ed25519-dalek", "zip", "option-ext"):
-            self.assertIn("Desktop, Portable", self.packages[name])
+            self.assertIn("Portable", self.packages[name])
         self.assertIn("Agent", self.packages["regex"])
         for name in ("resvg", "tauri-build", "serde_derive", "tokio-macros", "objc2", "gtk",
                      "wasm-bindgen", "voxnip-updater"):

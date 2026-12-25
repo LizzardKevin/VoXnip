@@ -7,6 +7,36 @@ use crate::{
 use std::ptr::null_mut;
 
 impl Scene<'_> {
+    pub(in crate::overlay) fn preview_tools(&mut self, screen: Screen) {
+        self.preview_layout(screen, ToolId::Count);
+    }
+
+    pub(in crate::overlay) fn preview_layout(&mut self, screen: Screen, id: ToolId) {
+        self.screen = screen;
+        self.monitor = screen;
+        self.board.choose(id, Variant::Plain);
+        self.reflow();
+    }
+
+    pub(in crate::overlay) fn preview_gap(&self) -> Point {
+        let b = self.panels[0].items[0].rect;
+        let gap = Point(b.right(), b.center().1);
+        assert!(self.over_panel(gap) && self.at_button(gap).is_none());
+        gap
+    }
+
+    pub(in crate::overlay) fn preview_tip(&mut self) {
+        self.hover_at = Instant::now() - TIP;
+        self.tick();
+        assert!(self.tip);
+    }
+
+    pub(in crate::overlay) fn expire_hint(&mut self) {
+        self.hint_until = Some(Instant::now());
+        self.tick();
+        assert!(self.hint_until.is_none());
+    }
+
     pub(in crate::overlay) fn preview_button_centers(&self) -> Vec<Point> {
         self.panels
             .iter()

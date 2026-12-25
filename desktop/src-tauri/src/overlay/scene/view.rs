@@ -2,7 +2,92 @@ use super::*;
 use crate::markup::TextLayout;
 use crate::overlay::paint::Palette;
 
+#[derive(Clone, Copy)]
+pub(in crate::overlay) struct ToolbarState {
+    pub layout: u64,
+    pub revision: u64,
+    pub focus: Option<usize>,
+    pub hover: Option<Cmd>,
+    pub hint: bool,
+}
+
 impl Scene<'_> {
+    // Track reflections only on pointer input. Quantising in physical pixels
+    // avoids a new frame for each single-pixel movement on a high-DPI screen.
+    pub(super) fn light_at(&self, p: Point) -> Option<Point> {
+        if !self.options.glass
+            || !self.options.editor.motion
+            || !self.at_button(p).is_some_and(|b| b.enabled)
+        {
+            return None;
+        }
+        let step = self.screen.px(6).max(1);
+        let snap = |x| x / step * step + step / 2;
+        Some(Point(snap(p.0), snap(p.1)))
+    }
+    // Only the two buttons and the operation hint can change in this
+    // state. A layout change, edit or transient surface requires a full
+    // UI pass, even if several input messages were coalesced into one paint.
+    pub(in crate::overlay) fn retained_toolbar(&self) -> Option<ToolbarState> {
+        if !self.options.glass
+            || self.board.crop().is_none()
+            || self.board.draft.is_some()
+            || !matches!(self.drag, Drag::Idle)
+            || self.ui.hidden
+            || self.ui.pick.is_some()
+            || self.ui.menu.is_some()
+            || self.assist.busy()
+            || self.assist.recording()
+            || self.tip
+            || self.preview.is_some()
+            || self.playback.is_some()
+            || self.ring.is_some()
+            || self.reading.is_some()
+            || self.processing.is_some()
+            || self.review.is_some()
+            || self.picker.is_some()
+            || self.input.is_some()
+            || self.ink_prompt().is_some()
+            || self.working.is_some()
+            || self.notice.is_some()
+            || self.panels.iter().any(|p| {
+                p.rect.intersection(self.bounds()) != Some(p.rect)
+                    || p.items
+                        .iter()
+                        .any(|b| b.rect.intersection(p.rect) != Some(b.rect))
+            })
+            || self
+                .panels
+                .windows(2)
+                .any(|pair| pair[0].rect.inset(-5).intersection(pair[1].rect).is_some())
+        {
+            return None;
+        }
+        Some(ToolbarState {
+            layout: self.layout_id,
+            revision: self.board.revision,
+            focus: self.board.focus,
+            hover: self.hover,
+            hint: self.operation_hint().is_some(),
+        })
+    }
+
+    pub(in crate::overlay) fn repaint_toolbar(
+        &self,
+        canvas: &mut Palette<'_>,
+        previous: Option<Cmd>,
+    ) {
+        canvas.previous_hover = Some(previous);
+        canvas.light = self.light_at(self.pointer);
+        canvas.tools(
+            &self.panels,
+            self.options,
+            self.screen,
+            self.hover,
+            self.assist.level(),
+        );
+    }
+
     pub(super) fn draw_compact(&self, canvas: &mut Palette<'_>, layout: &TextLayout, now: Instant) {
         let alpha = self.compact_alpha(now);
         if alpha == 0 {
@@ -18,7 +103,11 @@ impl Scene<'_> {
     }
 
     pub(super) fn operation_hint(&self) -> Option<&'static str> {
-        if self.hint_until.is_none() || self.ui.hidden || self.hover.is_some() {
+        if self.hint_until.is_none()
+            || self.ui.hidden
+            || self.hover.is_some()
+            || self.over_panel(self.pointer)
+        {
             return None;
         }
         if self.reading.is_some() {
@@ -214,6 +303,7 @@ impl Scene<'_> {
                 self.ui.pick != Some(Cmd::PickInk),
             );
         }
+        canvas.light = self.light_at(p);
         canvas.tools(bars, o, screen, self.hover, self.assist.level());
         if let Some(picker) = &self.picker {
             picker.draw(canvas, o);

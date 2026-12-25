@@ -4,6 +4,47 @@ use crate::markup::{Mark, Tool};
 use crate::overlay::geometry::Handle;
 
 impl Palette<'_> {
+    // Full-size images use a direct row copy. A provider may return a
+    // different shape; preserve its aspect ratio inside the frozen crop.
+    pub fn processed_preview(&mut self, crop: Area, image: &crate::output::Image) {
+        let scale =
+            (crop.width as f64 / image.width as f64).min(crop.height as f64 / image.height as f64);
+        let w = (image.width as f64 * scale)
+            .round()
+            .clamp(1., crop.width as f64) as i32;
+        let h = (image.height as f64 * scale)
+            .round()
+            .clamp(1., crop.height as f64) as i32;
+        if w != crop.width || h != crop.height {
+            self.rect(crop, 0x18202a, 256);
+        }
+        let rect = Area::new(
+            crop.x + (crop.width - w) / 2,
+            crop.y + (crop.height - h) / 2,
+            w,
+            h,
+        );
+        let Some(visible) = rect.intersection(self.bounds) else {
+            return;
+        };
+        self.damage.add(visible);
+        for y in visible.y..visible.bottom() {
+            let sy = (y - rect.y) as usize * image.height as usize / h as usize;
+            let begin = sy * image.width as usize;
+            let row = &image.pixels[begin..begin + image.width as usize];
+            let start = self.index(visible.x, y);
+            let out = &mut self.pixels[start..start + visible.width as usize];
+            if w == image.width && visible.width == w {
+                out.copy_from_slice(row);
+            } else {
+                for (i, p) in out.iter_mut().enumerate() {
+                    *p = row
+                        [((visible.x - rect.x) as usize + i) * image.width as usize / w as usize];
+                }
+            }
+        }
+    }
+
     pub fn note_card(
         &mut self,
         doc: &crate::markup::Doc,

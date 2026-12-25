@@ -150,7 +150,7 @@ pub(crate) fn scroll(area: [i32; 4], lang: &str) -> Result<Option<Image>, String
 
 /// The caller supplies only flattened PNGs chosen in the history UI. Strip
 /// ancillary metadata on both input and output; paths never cross the pipe.
-pub(crate) fn stitch(images: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+pub(crate) fn combine(images: &[Vec<u8>], overrides: super::Overrides) -> Result<Vec<u8>, String> {
     if !(2..=16).contains(&images.len()) {
         return Err("failed".into());
     }
@@ -174,7 +174,7 @@ pub(crate) fn stitch(images: &[Vec<u8>]) -> Result<Vec<u8>, String> {
         payload.extend_from_slice(&(png.len() as u32).to_le_bytes());
         payload.extend_from_slice(&png);
     }
-    let cmd = launch(Kind::Stitch).map_err(|_| "unavailable")?;
+    let cmd = super::launch_with(Kind::Stitch, overrides).map_err(|_| "unavailable")?;
     let reply = exchange(
         cmd,
         Some(&payload),

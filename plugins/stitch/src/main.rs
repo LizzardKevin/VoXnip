@@ -2,6 +2,8 @@
 //! Never read file names or open the user's screenshot directory.
 use std::io::{self, Cursor, Read, Write};
 
+mod scale;
+
 const MAX_BYTES: usize = 64 * 1024 * 1024;
 const MAX_AREA: usize = 24_000_000;
 const MAX_EDGE: usize = 32768;
@@ -56,12 +58,14 @@ fn decode(bytes: &[u8], remaining: &mut usize) -> Option<Image> {
 fn read_images(mut input: &[u8]) -> Option<Vec<Image>> {
     let mut images = Vec::new();
     let mut remaining = MAX_AREA;
+    let mut bytes_left = MAX_BYTES;
     while !input.is_empty() {
         if images.len() >= 16 {
             return None;
         }
         let (prefix, rest) = input.split_at_checked(4)?;
         let n = u32::from_le_bytes(prefix.try_into().ok()?) as usize;
+        bytes_left = bytes_left.checked_sub(n)?;
         let (bytes, tail) = rest.split_at_checked(n)?;
         images.push(decode(bytes, &mut remaining)?);
         input = tail;
@@ -71,49 +75,76 @@ fn read_images(mut input: &[u8]) -> Option<Vec<Image>> {
 
 fn combine(images: &[Image], settings: &serde_json::Value) -> Option<Image> {
     let n = images.len();
-    let cols = match settings["layout"].as_str().unwrap_or("vertical") {
-        "vertical" => 1,
-        "horizontal" => n,
-        "grid" => (1..=n).find(|x| x * x >= n)?,
+    if !(2..=16).contains(&n) {
+        return None;
+    }
+    let options = settings.as_object()?;
+    let choice = |key: &str, default| match options.get(key) {
+        Some(value) => value.as_str(),
+        None => Some(default),
+    };
+    let uniform = match choice("fit", "original")? {
+        "original" => false,
+        "uniform" => true,
         _ => return None,
     };
-    let gap = settings["gap"]
-        .as_str()
-        .unwrap_or("8")
-        .parse::<usize>()
-        .ok()?;
+    let columns = match choice("columns", "auto")? {
+        "auto" => (1..=n).find(|x| x * x >= n)?,
+        value @ ("2" | "3" | "4") => value.parse::<usize>().ok()?.min(n),
+        _ => return None,
+    };
+    let layout = choice("layout", "vertical")?;
+    let cols = match layout {
+        "vertical" => 1,
+        "horizontal" => n,
+        "grid" => columns,
+        _ => return None,
+    };
+    let gap = choice("gap", "8")?.parse::<usize>().ok()?;
     if gap > 32 {
         return None;
     }
-    let bg = match settings["background"].as_str().unwrap_or("white") {
+    let bg = match choice("background", "white")? {
         "black" => 0,
         "gray" => 230,
         "white" => 255,
         _ => return None,
     };
     let rows = n.div_ceil(cols);
-    let mut widths = vec![0; cols];
-    let mut heights = vec![0; rows];
+    let min_w = images.iter().map(|image| image.w).min()?;
+    let min_h = images.iter().map(|image| image.h).min()?;
+    let fixed_cells = uniform && layout == "grid";
+    let mut widths = vec![if fixed_cells { min_w } else { 0 }; cols];
+    let mut heights = vec![if fixed_cells { min_h } else { 0 }; rows];
+    let mut sizes = Vec::with_capacity(n);
     for (i, image) in images.iter().enumerate() {
-        widths[i % cols] = widths[i % cols].max(image.w);
-        heights[i / cols] = heights[i / cols].max(image.h);
+        let (w, h) = match (uniform, layout) {
+            (true, "vertical") => scale::fit(image, min_w, image.h),
+            (true, "horizontal") => scale::fit(image, image.w, min_h),
+            (true, "grid") => scale::fit(image, min_w, min_h),
+            _ => (image.w, image.h),
+        };
+        sizes.push((w, h));
+        widths[i % cols] = widths[i % cols].max(w);
+        heights[i / cols] = heights[i / cols].max(h);
     }
     let w = widths.iter().sum::<usize>() + (cols - 1) * gap;
     let h = heights.iter().sum::<usize>() + (rows - 1) * gap;
     if w.max(h) > MAX_EDGE || w * h > MAX_AREA {
         return None;
     }
-    let mut rgb = vec![bg; w * h * 3];
-    for (i, image) in images.iter().enumerate() {
+    let mut canvas = Image {
+        w,
+        h,
+        rgb: vec![bg; w * h * 3],
+    };
+    for (i, (image, (width, height))) in images.iter().zip(sizes).enumerate() {
         let (col, row) = (i % cols, i / cols);
-        let x = widths[..col].iter().sum::<usize>() + col * gap + (widths[col] - image.w) / 2;
-        let y = heights[..row].iter().sum::<usize>() + row * gap + (heights[row] - image.h) / 2;
-        for (j, src) in image.rgb.chunks_exact(image.w * 3).enumerate() {
-            let start = ((y + j) * w + x) * 3;
-            rgb[start..start + src.len()].copy_from_slice(src);
-        }
+        let x = widths[..col].iter().sum::<usize>() + col * gap + (widths[col] - width) / 2;
+        let y = heights[..row].iter().sum::<usize>() + row * gap + (heights[row] - height) / 2;
+        scale::draw(&mut canvas, image, x, y, width, height);
     }
-    Some(Image { w, h, rgb })
+    Some(canvas)
 }
 
 fn encode(image: &Image, output: impl Write) -> Option<()> {
@@ -137,10 +168,11 @@ fn run() -> Option<()> {
     }
     let images = read_images(&input)?;
     drop(input);
-    let settings = std::env::var("VOXNIP_PLUGIN_SETTINGS")
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
+    let settings = match std::env::var("VOXNIP_PLUGIN_SETTINGS") {
+        Ok(json) => serde_json::from_str(&json).ok()?,
+        Err(std::env::VarError::NotPresent) => serde_json::json!({}),
+        Err(_) => return None,
+    };
     let out = combine(&images, &settings)?;
     drop(images);
     encode(&out, io::stdout().lock())
@@ -155,45 +187,4 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    fn img(w: usize, h: usize, gray: u8) -> Image {
-        Image {
-            w,
-            h,
-            rgb: vec![gray; w * h * 3],
-        }
-    }
-    #[test]
-    fn layouts_preserve_order_and_fill_padding() {
-        let images = [img(1, 1, 1), img(1, 1, 2), img(1, 1, 3)];
-        for (layout, size, pixels) in [
-            ("vertical", (1, 5), vec![1, 0, 2, 0, 3]),
-            ("horizontal", (5, 1), vec![1, 0, 2, 0, 3]),
-            ("grid", (3, 3), vec![1, 0, 2, 0, 0, 0, 3, 0, 0]),
-        ] {
-            let out = combine(
-                &images,
-                &json!({"layout":layout,"gap":"1","background":"black"}),
-            )
-            .unwrap();
-            assert_eq!((out.w, out.h), size);
-            assert_eq!(out.rgb.into_iter().step_by(3).collect::<Vec<_>>(), pixels);
-        }
-    }
-    #[test]
-    fn reject_large_empty_and_truncated_payloads() {
-        assert!(combine(&[img(1, 8192, 0), img(8192, 1, 0)], &json!({})).is_none());
-        let mut bytes = Vec::new();
-        encode(&img(2, 1, 50), &mut bytes).unwrap();
-        let mut data = (bytes.len() as u32).to_le_bytes().to_vec();
-        data.extend(bytes);
-        assert!(read_images(&data).is_none());
-        data.extend_from_within(..);
-        assert_eq!(read_images(&data).unwrap()[1].rgb, [50; 6]);
-        data.pop();
-        assert!(read_images(&data).is_none());
-        assert!(read_images(&u32::MAX.to_le_bytes()).is_none());
-    }
-}
+mod tests;

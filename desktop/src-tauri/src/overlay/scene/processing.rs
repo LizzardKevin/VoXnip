@@ -12,7 +12,7 @@ use std::{fs, io::Write, path::Path};
 pub(super) enum Preview {
     Masks(Vec<(Area, bool)>),
     Translation { text: String, marks: Vec<Mark> },
-    Image(Image),
+    Image(output::Rendered),
     File(String),
 }
 
@@ -107,13 +107,23 @@ impl Scene<'_> {
                 }
                 Preview::Masks(masks)
             }
-            Outcome::Png(image) => Preview::Image(image),
+            Outcome::Png(image) => Preview::Image(output::Rendered(image)),
             Outcome::File(text) => Preview::File(text),
         });
         self.reflow();
     }
 
+    pub(in crate::overlay) fn processed_image(&self) -> Option<&output::Rendered> {
+        match &self.processing {
+            Some(Preview::Image(rendered)) => Some(rendered),
+            _ => None,
+        }
+    }
     pub(super) fn draw_processed(&self, canvas: &mut Palette<'_>) {
+        if let (Some(image), Some(crop)) = (self.processed_image(), self.board.crop()) {
+            canvas.processed_preview(crop, image);
+            return;
+        }
         if let Some(Preview::Masks(masks)) = &self.processing {
             for &(area, selected) in masks {
                 if selected {
@@ -143,6 +153,12 @@ impl Scene<'_> {
 
     pub(super) fn process_key(&mut self, key: u16, ctrl: bool) -> Result<Next, String> {
         match key {
+            VK_C if ctrl && self.ui.has_processed_image => {
+                self.pending = Some((key, Next::CopyProcessed))
+            }
+            VK_RETURN if self.ui.has_processed_image => {
+                self.pending = Some((key, Next::CopyProcessed))
+            }
             VK_C if ctrl && self.ui.copy_text => self.pending = Some((key, Next::CopyText)),
             VK_RETURN if self.ui.copy_text => self.pending = Some((key, Next::CopyText)),
             VK_RETURN if matches!(self.processing, Some(Preview::Masks(_))) => {

@@ -202,6 +202,7 @@ impl Scene<'_> {
         if self.processing.is_some() {
             match cmd {
                 Cmd::Cancel => self.discard_processed(),
+                Cmd::Done if self.ui.has_processed_image => return Ok(Next::CopyProcessed),
                 Cmd::ApplyResult => self.apply_processed(),
                 _ => {}
             }

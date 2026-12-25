@@ -136,11 +136,67 @@ fn flat_pin(original: Image) -> Pin {
     Pin { original, doc }
 }
 
-fn stitch(store: &Archive, ids: &[u64]) -> Result<(Rendered, Vec<u8>), String> {
-    let selected = collect_images(store, ids)?;
-    let png = plugins::image::stitch(&selected)?;
-    let image = Rendered(decode(&png).ok_or("failed")?);
-    Ok((image, png))
+struct Preview {
+    ticket: String,
+    ids: Vec<u64>,
+    ready: Option<Arc<Vec<u8>>>,
+}
+
+#[derive(Default)]
+pub(crate) struct StitchPreview(std::sync::Mutex<Option<Preview>>);
+
+impl StitchPreview {
+    fn read(&self, ticket: &str, ids: &[u64]) -> Result<Arc<Vec<u8>>, String> {
+        self.0
+            .lock()
+            .map_err(|_| "failed")?
+            .as_ref()
+            .filter(|p| p.ticket == ticket && p.ids == ids)
+            .and_then(|p| p.ready.clone())
+            .ok_or_else(|| "changed".into())
+    }
+}
+
+// Keep at most one finished, flattened PNG while the dialog is open. Neither
+// a stale reply nor the WebView can substitute arbitrary bytes at export.
+#[tauri::command]
+pub(crate) async fn history_stitch(
+    store: State<'_, Arc<Archive>>,
+    cache: State<'_, StitchPreview>,
+    ids: Vec<u64>,
+    ticket: String,
+    settings: plugins::Overrides,
+) -> Result<tauri::ipc::Response, String> {
+    if ticket.is_empty() || ticket.len() > 64 {
+        return Err("failed".into());
+    }
+    {
+        let mut entry = cache.0.lock().map_err(|_| "failed")?;
+        if ids.is_empty() {
+            if entry.as_ref().is_some_and(|p| p.ticket == ticket) {
+                *entry = None;
+            }
+            return Ok(tauri::ipc::Response::new(Vec::<u8>::new()));
+        }
+        *entry = Some(Preview {
+            ticket: ticket.clone(),
+            ids: ids.clone(),
+            ready: None,
+        });
+    }
+    let archive = store.inner().clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        plugins::image::combine(&collect_images(&archive, &ids)?, settings)
+    })
+    .await
+    .map_err(|_| "failed")??;
+    let mut entry = cache.0.lock().map_err(|_| "failed")?;
+    let current = entry
+        .as_mut()
+        .filter(|p| p.ticket == ticket)
+        .ok_or("changed")?;
+    current.ready = Some(Arc::new(bytes.clone()));
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
@@ -150,6 +206,8 @@ pub(crate) async fn history_action(
     window: WebviewWindow,
     op: String,
     ids: Vec<u64>,
+    cache: State<'_, StitchPreview>,
+    ticket: Option<String>,
 ) -> Result<(), String> {
     let expected = output::sequence();
     let mut options = Config::capture_options(&d.config);
@@ -162,34 +220,39 @@ pub(crate) async fn history_action(
     }
     let at = window.outer_position().map_err(|_| "failed")?;
     let (x, y) = (at.x + 48, at.y + 48);
-    if op == "stitch" {
-        let (image, png) = stitch(&store, &ids)?;
-        if options.editor.history == History::Off {
-            return pin::open(flat_pin(image.0), options, x, y);
+    let bytes = if let Some(ticket) = ticket {
+        let png = cache.read(&ticket, &ids)?;
+        if op == "stitch" {
+            let image = Rendered(decode(&png).ok_or("failed")?);
+            if options.editor.history == History::Off {
+                return pin::open(flat_pin(image.0), options, x, y);
+            }
+            store.save(&image, None, Some(&png)).map_err(|_| "failed")?;
+            return Ok(());
         }
-        store.save(&image, None, Some(&png)).map_err(|_| "failed")?;
-        return Ok(());
-    }
-    let [id] = ids[..] else {
-        return Err("failed".into());
+        png
+    } else {
+        let [id] = ids[..] else {
+            return Err("failed".into());
+        };
+        match op.as_str() {
+            "delete" => return store.remove(id).map_err(|_| "failed".into()),
+            "edit" => {
+                let mut pin = store.for_edit(id).map_err(|_| "unreadable")?;
+                window.hide().map_err(|_| "failed")?;
+                let result = tauri::async_runtime::spawn_blocking(move || {
+                    overlay::edit_history(&mut pin, &options, x, y)
+                })
+                .await;
+                window.show().map_err(|_| "failed")?;
+                return result
+                    .map_err(|_| "editFailed")?
+                    .map_err(|_| "editFailed".into());
+            }
+            _ => {}
+        }
+        Arc::new(store.image(id, false).map_err(|_| "unreadable")?)
     };
-    match op.as_str() {
-        "delete" => return store.remove(id).map_err(|_| "failed".into()),
-        "edit" => {
-            let mut pin = store.for_edit(id).map_err(|_| "unreadable")?;
-            window.hide().map_err(|_| "failed")?;
-            let result = tauri::async_runtime::spawn_blocking(move || {
-                overlay::edit_history(&mut pin, &options, x, y)
-            })
-            .await;
-            window.show().map_err(|_| "failed")?;
-            return result
-                .map_err(|_| "editFailed")?
-                .map_err(|_| "editFailed".into());
-        }
-        _ => {}
-    }
-    let bytes = store.image(id, false).map_err(|_| "unreadable")?;
     if op == "save" {
         return Path::new(&options.editor.folder)
             .receive(&bytes)

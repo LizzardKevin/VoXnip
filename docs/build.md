@@ -1,4 +1,4 @@
-# Build VoXnip 0.1.0 on Windows
+# Build VoXnip 0.1.2 on Windows
 
 [English](../README.md) · [简体中文](../README.zh-CN.md) · [日本語](../README.ja.md)
 
@@ -20,12 +20,12 @@ node desktop/bundle.cjs
 node prototype/node_modules/playwright-core/cli.js install chromium --only-shell
 node desktop/check-ui.cjs
 cargo test --manifest-path desktop/src-tauri/Cargo.toml --locked --release
-./desktop/build.ps1 -Portable -OutputDirectory artifacts/portable
+./desktop/build.ps1 -OutputDirectory artifacts/portable
 ```
 
 [Windows checks](../.github/workflows/checks.yml) · [Plugin protocol](../plugins/README.md) · [Agent](../AI-HARNESS.md) · [Visual design](../desktop/design/glass.html)
 
-The desktop program uses Rust, Tauri and native Windows capture windows. The settings UI shares React components and build dependencies from `prototype/`. The other Windows build uses `./desktop/build.ps1`. Use separate Cargo target directories for concurrent builds. Do not distribute an acceptance binary.
+The desktop program uses Rust, Tauri and native Windows capture windows. The settings UI shares React components and build dependencies from `prototype/`. Only the portable Windows build is distributed. Use separate Cargo target directories for concurrent builds. Do not distribute an acceptance binary.
 
 ## Demo sources
 

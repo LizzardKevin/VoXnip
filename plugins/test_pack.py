@@ -20,6 +20,8 @@ OFFICIAL = {
     "recognition": ("recognition", "recognition/1", "selection.image", "ink.strokes"),
     "translate": ("translate", "selection-action/1", "selection.image", "agent.translate", "selection.text"),
     "redact": ("redact", "selection-action/1", "selection.image"),
+    "palette": ("palette", "selection-action/1", "selection.image"),
+    "table": ("table", "selection-action/1", "selection.image"),
     "stitch": ("stitch", "images-png/1", "history.images"),
     "qwen": ("compact", "agent-text/3", "annotation.text", "selection.image"),
 }
@@ -76,9 +78,20 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(item["sha256"], hashlib.sha256(data).hexdigest())
             return manifest
 
+    def test_012_stable_catalog(self):
+        desktop = ROOT.parent / "desktop"
+        app = tomllib.loads((desktop / "src-tauri/Cargo.toml").read_text("utf8"))["package"]
+        if app["version"] != "0.1.2":
+            self.skipTest("Checks the coordinated 0.1.2 release only")
+        for name in json.loads((desktop / "official-plugins.json").read_text("utf8")):
+            with self.subTest(plugin=name):
+                spec = json.loads((ROOT / name / "plugin.json").read_text("utf8"))
+                self.assertEqual(spec["version"], app["version"], "Use the stable release version for each 0.1.2 plugin")
+
     def test_independent_official_packages(self):
         license_text = (ROOT / "LICENSE.txt").read_text("utf8")
         self.assertTrue(license_text.startswith((ROOT.parent / "LICENSE").read_text("utf8").strip()))
+        self.assertEqual(set(OFFICIAL), set(json.loads((ROOT.parent / "desktop/official-plugins.json").read_text("utf8"))))
         for kind, (cap, protocol, *access) in OFFICIAL.items():
             with self.subTest(kind=kind):
                 directory = ROOT / kind

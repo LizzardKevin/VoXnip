@@ -187,8 +187,7 @@ def rust_library():
 
 def generate():
     programs = {
-        "Desktop": dependencies("desktop/src-tauri"),
-        "Portable": dependencies("desktop/src-tauri", "--features", "portable"),
+        "Portable": dependencies("desktop/src-tauri"),
         "Agent": dependencies("plugins/qwen"),
     }
     records = {}
@@ -200,7 +199,7 @@ def generate():
         "VoXnip | Third-party notices | Windows x64",
         "==========================================",
         "",
-        "Desktop and Portable refer to the two Windows builds. Agent is optional.",
+        "Portable is the Windows application. Agent is optional.",
         "This file covers the Rust runtime dependencies and WebView2 static loader.",
         "Identical texts are printed once. The numbers below refer to the full texts.",
         "Cargo license expressions are shown as declared by the respective authors.",

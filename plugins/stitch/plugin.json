@@ -9,7 +9,7 @@
     "es": "Combinar imágenes",
     "ko": "이미지 이어 붙이기"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"
@@ -71,6 +71,102 @@
             "ja": "グリッド",
             "es": "Cuadrícula",
             "ko": "격자"
+          }
+        }
+      ]
+    },
+    {
+      "key": "fit",
+      "type": "choice",
+      "label": {
+        "zh": "图片尺寸",
+        "en": "Image size",
+        "fr": "Taille des images",
+        "ja": "画像サイズ",
+        "es": "Tamaño de imagen",
+        "ko": "이미지 크기"
+      },
+      "default": "original",
+      "options": [
+        {
+          "value": "original",
+          "label": {
+            "zh": "原尺寸",
+            "en": "Original size",
+            "fr": "Taille d’origine",
+            "ja": "元のサイズ",
+            "es": "Tamaño original",
+            "ko": "원본 크기"
+          }
+        },
+        {
+          "value": "uniform",
+          "label": {
+            "zh": "统一尺寸",
+            "en": "Uniform size",
+            "fr": "Taille uniforme",
+            "ja": "サイズを揃える",
+            "es": "Tamaño uniforme",
+            "ko": "크기 맞춤"
+          }
+        }
+      ]
+    },
+    {
+      "key": "columns",
+      "type": "choice",
+      "label": {
+        "zh": "网格列数",
+        "en": "Grid columns",
+        "fr": "Colonnes de la grille",
+        "ja": "グリッドの列数",
+        "es": "Columnas de la cuadrícula",
+        "ko": "격자 열 수"
+      },
+      "default": "auto",
+      "options": [
+        {
+          "value": "auto",
+          "label": {
+            "zh": "自动",
+            "en": "Automatic",
+            "fr": "Automatique",
+            "ja": "自動",
+            "es": "Automático",
+            "ko": "자동"
+          }
+        },
+        {
+          "value": "2",
+          "label": {
+            "zh": "2 列",
+            "en": "2 columns",
+            "fr": "2 colonnes",
+            "ja": "2 列",
+            "es": "2 columnas",
+            "ko": "2열"
+          }
+        },
+        {
+          "value": "3",
+          "label": {
+            "zh": "3 列",
+            "en": "3 columns",
+            "fr": "3 colonnes",
+            "ja": "3 列",
+            "es": "3 columnas",
+            "ko": "3열"
+          }
+        },
+        {
+          "value": "4",
+          "label": {
+            "zh": "4 列",
+            "en": "4 columns",
+            "fr": "4 colonnes",
+            "ja": "4 列",
+            "es": "4 columnas",
+            "ko": "4열"
           }
         }
       ]

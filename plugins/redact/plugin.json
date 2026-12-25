@@ -9,7 +9,7 @@
     "es": "Ocultar datos",
     "ko": "민감 정보 가리기"
   },
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": {
     "name": "VoXnip",
     "keyId": "voxnip-release-1"

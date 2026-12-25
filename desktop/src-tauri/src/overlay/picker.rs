@@ -35,6 +35,7 @@ pub(super) struct Picker {
     transition: Option<Instant>,
     pub(super) recent: Vec<u32>,
     drag: Option<Drag>,
+    wheel: HueBand,
 }
 
 fn rgb(h: f32, s: f32, l: f32) -> u32 {
@@ -44,6 +45,64 @@ fn rgb(h: f32, s: f32, l: f32) -> u32 {
         ((l - a * (k - 3.).min(9. - k).clamp(-1., 1.)) * 255.).round() as u32
     };
     channel(0.) << 16 | channel(8.) << 8 | channel(4.)
+}
+
+// The ring does not depend on the dragged color. Cache just its two
+// chromatic bands per row; never cache any pixels from the user's image.
+struct HueBand {
+    radius: i32,
+    rows: Vec<(i32, i32, usize)>,
+    pixels: Vec<(u32, f32)>,
+}
+
+impl HueBand {
+    fn new(screen: Screen) -> Self {
+        let r = screen.px(55);
+        let rim = screen.px(9);
+        let radius = r + rim + 1;
+        let mut rows = Vec::with_capacity((2 * radius) as usize);
+        let mut pixels = Vec::with_capacity((r * rim * 13) as usize);
+        for y in -radius..radius {
+            let mut left = 0;
+            let mut right = 0;
+            let offset = pixels.len();
+            for x in 0..radius {
+                let f = x as f32;
+                let g = y as f32;
+                let a = rim as f32 + 0.5 - (f.hypot(g) - r as f32).abs();
+                if a <= 0. {
+                    continue;
+                }
+                if offset == pixels.len() {
+                    left = x;
+                }
+                right = x + 1;
+                pixels.push((rgb(f.atan2(-g) / TAU, 1., 0.5), a));
+                pixels.push((rgb((-f).atan2(-g) / TAU, 1., 0.5), a));
+            }
+            rows.push((left, right, offset));
+        }
+        Self {
+            radius,
+            rows,
+            pixels,
+        }
+    }
+    fn draw(&self, c: &mut Palette<'_>, mid: Point) {
+        for (row, &(from, to, index)) in self.rows.iter().enumerate() {
+            if from == to {
+                continue;
+            }
+            let y = mid.1 + row as i32 - self.radius;
+            c.gradient(Area::new(mid.0 + from, y, to - from, 1), |x, _| {
+                self.pixels[index + ((x - mid.0 - from) as usize) * 2]
+            });
+            let skip = from.max(1);
+            c.gradient(Area::new(mid.0 - to + 1, y, to - skip, 1), |x, _| {
+                self.pixels[index + ((mid.0 - x - from) as usize) * 2 + 1]
+            });
+        }
+    }
 }
 
 impl Picker {
@@ -68,10 +127,13 @@ impl Picker {
             transition: None,
             recent: crate::colors::recent_colors(),
             drag: None,
+            wheel: HueBand::new(screen),
         }
     }
     fn set_preview(&mut self, color: u32) {
-        if (color != self.original) != (self.rgb != self.original) {
+        if color == self.original {
+            self.transition = None;
+        } else if self.rgb == self.original {
             self.transition = Some(Instant::now());
         }
         self.rgb = color;
@@ -148,6 +210,7 @@ impl Picker {
     }
     pub fn move_to(&mut self, p: Point) -> bool {
         let Some(drag) = self.drag else { return false };
+        let previous = (self.h, self.s, self.l, self.rgb);
         let value = ((p.0 - self.at(176, 0).0) as f32 / self.screen.px(114) as f32).clamp(0., 1.);
         match drag {
             Drag::Hue => {
@@ -164,7 +227,7 @@ impl Picker {
             Drag::Light => self.l = value,
         }
         self.set_preview(rgb(self.h, self.s, self.l));
-        true
+        (self.h, self.s, self.l, self.rgb) != previous
     }
 
     // Smooth union of the swatch and a smaller lens on the hue ring.
@@ -182,15 +245,25 @@ impl Picker {
         c.gradient(bounds, |x, y| {
             let x = (x - mid.0) as f32 / scale;
             let y = (y - mid.1) as f32 / scale;
-            let r = (x * x + y * y).sqrt();
-            if r < 33. {
+            let distance2 = x * x + y * y;
+            if distance2 < 33. * 33. {
                 return (self.rgb, 1.);
             }
+            if distance2 > 67. * 67. {
+                return (0, 0.);
+            }
+            let r = distance2.sqrt();
             let u = x - 54. * sin;
             let v = y + 54. * cos;
             let t = (u * u + v * v).sqrt().max(0.001);
             let join = ((r - 41. - t + 10.) / 40. + 0.5).clamp(0., 1.);
             let d = (41. - r) * (1. - join) + (10. - t) * join + 20. * join * (1. - join);
+            if d <= -2.5 {
+                return (0, 0.);
+            }
+            if join == 0. && d >= 5. {
+                return (self.rgb, 1.);
+            }
             let alpha = (d * scale + 0.5).clamp(0., 1.);
             if d < 0. && alpha == 0. {
                 return (0x101428, 0.26 * (1. + d / 2.5).max(0.));
@@ -280,26 +353,12 @@ impl Picker {
             .retain(|l| l.area.intersection(self.panel).is_none());
         c.panel(self.panel, px(21), self.screen, o);
         let mid = self.at(76, 80);
-        let r = px(55);
         let handle = |c: &mut Palette<'_>, p: Point, color: u32| {
             c.dot(p, px(18), 0x253041);
             c.dot(p, px(16), 0xffffff);
             c.dot(p, px(11), color);
         };
-        let rim = px(9);
-        let side = r + rim + 1;
-        c.gradient(
-            Area::new(mid.0 - side, mid.1 - side, side * 2, side * 2),
-            |x, y| {
-                let x = (x - mid.0) as f32;
-                let y = (y - mid.1) as f32;
-                let a = rim as f32 + 0.5 - (x.hypot(y) - r as f32).abs();
-                if a <= 0. {
-                    return (0, 0.);
-                }
-                (rgb(x.atan2(-y) / TAU, 1., 0.5), a)
-            },
-        );
+        self.wheel.draw(c, mid);
         self.draw_drop(c, mid, o.glass);
         c.label(
             Area::new(self.at(154, 9).0, self.at(0, 9).1, px(93), px(24)),
@@ -363,6 +422,50 @@ impl Picker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_ring_preserves_every_pixel_and_never_freezes_its_backdrop() {
+        for dpi in [96, 120, 144, 192] {
+            let mut screen = Screen::test();
+            screen.dpi = dpi;
+            let band = HueBand::new(screen);
+            let r = screen.px(55);
+            let rim = screen.px(9);
+            for (p, bg) in [(Point(151, 151), 0xff1a2230), (Point(285, 100), 0xfff4f6fc)] {
+                let mut reference = vec![bg; 306 * 306];
+                let mut output = reference.clone();
+                Palette::new(&mut reference, 306, 306).gradient(
+                    Area::new(0, 0, 306, 306),
+                    |x, y| {
+                        let x = (x - p.0) as f32;
+                        let y = (y - p.1) as f32;
+                        let a = rim as f32 + 0.5 - (x.hypot(y) - r as f32).abs();
+                        if a <= 0. {
+                            return (0, 0.);
+                        }
+                        (rgb(x.atan2(-y) / TAU, 1., 0.5), a)
+                    },
+                );
+                band.draw(&mut Palette::new(&mut output, 306, 306), p);
+                assert!(
+                    reference == output,
+                    "unexpected hue / coverage at {dpi} DPI"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn stationary_drag_and_return_to_original_stop_the_preview() {
+        let mut p = Picker::new(Point(100, 150), Screen::test(), 0x123456);
+        let anchor = p.at(76, 25);
+        p.press(anchor);
+        assert!(p.animating());
+        assert!(!p.move_to(anchor));
+        p.set_preview(p.original);
+        assert!(!p.animating());
+        assert!(!p.tick());
+    }
 
     #[test]
     fn wheel_rails_and_history_align_at_screen_edges() {

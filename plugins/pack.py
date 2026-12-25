@@ -24,6 +24,8 @@ INTERFACES = {
     "translate": ("selection-action/1", "selection.image", "agent.translate"),
     "redact": ("selection-action/1", "selection.image"),
     "stitch": ("images-png/1", "history.images"),
+    "table": ("selection-action/1", "selection.image"),
+    "palette": ("selection-action/1", "selection.image"),
     "selection": ("selection-action/1", "selection.image"),
     "handwriting": ("strokes/1", "ink.strokes"),
     "ocr": ("selection-png/1", "selection.image"),
@@ -154,7 +156,7 @@ def validate(spec, signed):
         publisher.pop("keyId", None)
     cap = spec["capability"]
     check(isinstance(cap, str) and cap in INTERFACES, "不支持该插件能力")
-    check(cap not in {"recognition", "translate", "redact", "stitch", "selection"} or spec["format"] == 2,
+    check(cap not in {"recognition", "translate", "redact", "stitch", "table", "palette", "selection"} or spec["format"] == 2,
           "新插件须使用格式 2")
     check(cap != "compact" or (spec["format"] == 2 and plugin == "org.voxnip.qwen"),
           "Agent 专用协议仅适用于格式 2 的官方 Agent")

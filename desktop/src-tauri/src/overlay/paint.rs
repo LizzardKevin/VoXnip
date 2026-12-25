@@ -28,6 +28,10 @@ pub struct Palette<'a> {
     bounds: Area,
     pub(super) damage: super::graphics::Damage,
     pub(super) lenses: Option<&'a mut super::graphics::Lenses>,
+    pub(super) previous_hover: Option<Option<Cmd>>,
+    pub(super) light: Option<Point>,
+    pub(super) retain_hint: bool,
+    pub(super) glyphs: Option<&'a mut Vec<Glyph>>,
     pub labels: Vec<Label>,
 }
 
@@ -90,11 +94,19 @@ impl<'a> Palette<'a> {
             bounds: Area::new(0, 0, width, height),
             damage: super::graphics::Damage::new(Area::new(0, 0, width, height)),
             lenses: None,
+            previous_hover: None,
+            light: None,
+            retain_hint: false,
+            glyphs: None,
             labels: Vec::new(),
         }
     }
     fn index(&self, x: i32, y: i32) -> usize {
         (y * self.bounds.width + x) as usize
+    }
+    // Release the mutable pixel slice before GDI writes into the same DIB.
+    pub(super) fn into_labels(self) -> (Vec<Label>, super::graphics::Damage) {
+        (self.labels, self.damage)
     }
     pub(super) fn gradient(&mut self, area: Area, sample: impl Fn(i32, i32) -> (u32, f32)) {
         let Some(area) = area.intersection(self.bounds) else {
@@ -145,10 +157,20 @@ impl<'a> Palette<'a> {
         };
         self.damage.add(clipped);
         for y in clipped.y..clipped.bottom() {
-            let row = self.index(clipped.x, y);
-            for (i, x) in (row..).zip(clipped.x..clipped.right()) {
+            let (left, right) = interior(r, radius, y, clipped);
+            let i = self.index(left, y);
+            let inner = &mut self.pixels[i..i + (right - left) as usize];
+            if amount == 256 {
+                inner.fill(c | 0xff00_0000)
+            } else {
+                for v in inner {
+                    *v = mix(*v, c, amount);
+                }
+            }
+            for x in (clipped.x..left).chain(right..clipped.right()) {
                 let d = distance(r, x, y, radius);
                 if d > -0.5 {
+                    let i = self.index(x, y);
                     let coverage = (d + 0.5).min(1.);
                     self.pixels[i] = mix(self.pixels[i], c, (coverage * amount as f32) as u32)
                 }
@@ -174,24 +196,55 @@ impl<'a> Palette<'a> {
         })
     }
     pub(super) fn icon(&mut self, icon: Icon, center: Point, size: i32, ink: u32, tone: u32) {
-        const SIDE: i32 = 72;
-        const LEN: usize = (SIDE * SIDE * 2) as usize;
-        let mask = &icon_masks()[icon as usize * LEN..][..LEN];
         let left = center.0 - size / 2;
         let top = center.1 - size / 2;
         self.damage.add(Area::new(left, top, size, size));
+        let one;
+        let glyph = if let Some(cache) = self.glyphs.as_mut() {
+            let idx = cache
+                .iter()
+                .position(|g| g.icon == icon && g.size == size)
+                .unwrap_or_else(|| {
+                    cache.push(Glyph::new(icon, size));
+                    cache.len() - 1
+                });
+            &cache[idx]
+        } else {
+            one = Glyph::new(icon, size);
+            &one
+        };
+        for &[x, y, opacity, detail] in &glyph.samples {
+            let p = Point(left + i32::from(x), top + i32::from(y));
+            if self.bounds.contains(p) {
+                let index = (p.1 * self.bounds.width + p.0) as usize;
+                self.pixels[index] = mix(
+                    self.pixels[index],
+                    mix(ink, tone, detail.into()),
+                    opacity.into(),
+                );
+            }
+        }
+    }
+}
+
+// Only colour-independent coverage is reusable. Theme, disabled and active
+// ink colours are always applied at draw time. Lifetime is one capture.
+pub(super) struct Glyph {
+    icon: Icon,
+    size: i32,
+    samples: Vec<[u16; 4]>,
+}
+
+impl Glyph {
+    fn new(icon: Icon, size: i32) -> Self {
+        const SIDE: i32 = 72;
+        const LEN: usize = (SIDE * SIDE * 2) as usize;
+        let mask = &icon_masks()[icon as usize * LEN..][..LEN];
+        let mut coverage = Vec::new();
         let samples = if size <= 24 { 3 } else { 2 };
         let den = size * samples * 2;
         for y in 0..size {
-            let ty = top + y;
-            if ty < 0 || ty >= self.bounds.height {
-                continue;
-            }
             for x in 0..size {
-                let tx = left + x;
-                if tx < 0 || tx >= self.bounds.width {
-                    continue;
-                }
                 let (mut r, mut g) = (0, 0);
                 for sy in 0..samples {
                     let iy = ((y * samples + sy) * 2 + 1) * SIDE / den;
@@ -205,16 +258,35 @@ impl<'a> Palette<'a> {
                 if r + g == 0 {
                     continue;
                 }
-                let index = self.index(tx, ty);
                 let opacity = ((r + g) / (samples * samples) as u32).min(256);
-                self.pixels[index] = mix(
-                    self.pixels[index],
-                    mix(ink, tone, g * 256 / (r + g)),
-                    opacity,
-                );
+                coverage.push([
+                    x as u16,
+                    y as u16,
+                    opacity as u16,
+                    (g * 256 / (r + g)) as u16,
+                ]);
             }
         }
+        Self {
+            icon,
+            size,
+            samples: coverage,
+        }
     }
+}
+
+// A scanline only needs distance tests at the two curved ends.
+fn interior(rect: Area, radius: i32, y: i32, clip: Area) -> (i32, i32) {
+    if !(rect.y..rect.bottom()).contains(&y) {
+        return (clip.x, clip.x);
+    }
+    let inset = if (rect.y + radius..rect.bottom() - radius).contains(&y) {
+        0
+    } else {
+        radius
+    };
+    let start = (rect.x + inset).clamp(clip.x, clip.right());
+    (start, (rect.right() - inset).clamp(start, clip.right()))
 }
 
 /// Signed distance to a rounded rectangle, positive inside, measured at pixel centres.

@@ -102,7 +102,9 @@ pub(super) fn verify(
     } = manifest.artifacts;
     p.validate(version, "portable")?;
     d.validate(version, "desktop")?;
-    if p.sha256 == d.sha256 {
+    // The v1 desktop field is retained only for older portable readers.
+    // A retired channel must never reach download or staging.
+    if (!portable && d.size == 1) || p.sha256 == d.sha256 {
         return Err(INVALID);
     }
     Ok(if portable { p } else { d })

@@ -183,6 +183,7 @@ fn local_model_warm_latency_and_annotation_constraints() {
         json!({"text":"请把按扭改成蓝色。","terms":["按钮"]}),
     );
     assert!(ask(&warm).contains("按钮"));
+    caption_constraints(&mut ask);
     for op in ["shorten", "correct", "translate", "fit", "draft"] {
         let mut elapsed = Vec::new();
         for (i, object) in samples.iter().enumerate() {
@@ -249,4 +250,57 @@ fn job_for_test(op: &str, input: serde_json::Value) -> Vec<u8> {
         "op":op,"requestId":"r1","target":if op=="draft" {"draft"} else {"a1"},"input":input
     }))
     .unwrap()
+}
+
+fn caption_constraints(ask: &mut impl FnMut(&[u8]) -> String) {
+    use serde_json::{json, Value};
+    let mut run = |op: &str, input: Value| -> Value {
+        serde_json::from_str(&ask(&job_for_test(op, input))).unwrap()
+    };
+    let note="我觉得这里就是这个保存按钮现在有一点点太靠右边了，我想要把这个保存按钮往左边移动 8px，其他地方保持不变，不要调整其他地方。";
+    let reply = run("shorten", json!({"text":note}));
+    let shortened = reply["text"]
+        .as_str()
+        .expect("must shorten while retaining both negative clauses");
+    assert!(shortened.chars().count() < note.chars().count());
+    for term in [
+        "保存按钮",
+        "右",
+        "左",
+        "8px",
+        "其他地方保持不变，不要调整其他地方。",
+    ] {
+        assert!(shortened.contains(term), "shorten lost {term}");
+    }
+    let text = "请将页面右侧的蓝色按钮往左移动 16px，保留原来的文字和图标。";
+    for limit in [22, 28] {
+        let fitted = run("fit", json!({"text":text,"maxChars":limit}));
+        let result = fitted["text"]
+            .as_str()
+            .expect("caption with retained text and icon should fit");
+        assert!(result.chars().count() <= limit);
+        for term in ["页面右侧", "蓝色按钮", "左", "16px", "保留", "文字和图标"] {
+            assert!(result.contains(term), "fit lost {term}");
+        }
+    }
+    assert_eq!(
+        run("fit", json!({"text":text,"maxChars":10}))["error"],
+        "unchanged"
+    );
+    let menu = run(
+        "fit",
+        json!({"text":"请把菜单栏的背景颜色改成 #102030，保留原有的文字和图标。","maxChars":26,"preserve":["#102030"]}),
+    );
+    let label = menu["text"].as_str().expect("owner and color should fit");
+    for key in ["菜单栏", "背景", "#102030", "保留", "文字和图标"] {
+        assert!(label.contains(key), "fit lost {key}");
+    }
+    let corrected = run(
+        "correct",
+        json!({"text":"请把右边的按扭向下移动 16px，背景颜色不要改。","terms":["按钮"]}),
+    );
+    assert_eq!(
+        corrected["text"],
+        "请把右边的按钮向下移动 16px，背景颜色不要改。"
+    );
 }

@@ -11,48 +11,14 @@ use std::{
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-const CATALOG: [(&str, &str); 5] = [
-    (
-        "qwen",
-        concat!(
-            "VoXnip-Agent-llama3-",
-            env!("AGENT_VERSION"),
-            "-windows-x64.vxplugin"
-        ),
-    ),
-    (
-        "recognition",
-        concat!(
-            "VoXnip-Recognition-",
-            env!("CARGO_PKG_VERSION"),
-            "-windows-x64.vxplugin"
-        ),
-    ),
-    (
-        "translate",
-        concat!(
-            "VoXnip-Translate-",
-            env!("TRANSLATE_VERSION"),
-            "-windows-x64.vxplugin"
-        ),
-    ),
-    (
-        "redact",
-        concat!(
-            "VoXnip-Redact-",
-            env!("CARGO_PKG_VERSION"),
-            "-windows-x64.vxplugin"
-        ),
-    ),
-    (
-        "stitch",
-        concat!(
-            "VoXnip-Stitch-",
-            env!("CARGO_PKG_VERSION"),
-            "-windows-x64.vxplugin"
-        ),
-    ),
-];
+include!(concat!(env!("OUT_DIR"), "/catalog.rs"));
+
+pub(crate) fn asset_name(id: &str) -> Option<&'static str> {
+    CATALOG
+        .iter()
+        .find(|(key, _, _)| *key == id)
+        .map(|row| row.2)
+}
 
 #[tauri::command]
 pub fn bundled_plugins() -> Vec<&'static str> {
@@ -62,13 +28,19 @@ pub fn bundled_plugins() -> Vec<&'static str> {
     let dir = exe.with_file_name("plugins");
     CATALOG
         .iter()
-        .filter_map(|&(id, file)| present(&dir.join(file)).ok()?.then_some(id))
+        .filter_map(|&(id, _, file)| present(&dir.join(file)).ok()?.then_some(id))
         .collect()
 }
 
 fn matches_release(id: &str, info: &Info) -> bool {
+    if !CATALOG
+        .iter()
+        .any(|&(key, version, _)| key == id && info.version == version)
+    {
+        return false;
+    }
     if id == "qwen" {
-        return official_agent(info);
+        return info.official_agent();
     }
     info.official
         && info.signed
@@ -77,12 +49,6 @@ fn matches_release(id: &str, info: &Info) -> bool {
         && info.key_id == "voxnip-release-1"
         && info.id == format!("org.voxnip.{id}")
         && info.capability == id
-        && info.version
-            == if id == "translate" {
-                env!("TRANSLATE_VERSION")
-            } else {
-                env!("CARGO_PKG_VERSION")
-            }
 }
 const LIMIT: u64 = 40 * 1024 * 1024;
 const INVALID: &str = "agentInvalid";
@@ -158,10 +124,6 @@ pub fn cancel_plugin_fetch() {
     }
 }
 
-fn official_agent(info: &Info) -> bool {
-    info.official_agent() && info.version == env!("AGENT_VERSION")
-}
-
 fn present(path: &Path) -> Result<bool, String> {
     match path.symlink_metadata() {
         Ok(m) if m.is_file() && component_file::plain(&m) && (1..=LIMIT).contains(&m.len()) => {
@@ -208,7 +170,7 @@ pub async fn fetch_official(
     local: bool,
     events: Channel<u8>,
 ) -> Result<Preview, String> {
-    let asset = CATALOG.iter().find(|(key, _)| *key == id).ok_or(INVALID)?.1;
+    let asset = asset_name(&id).ok_or(INVALID)?;
     let task = Fetch::start()?;
     task.report(&events, 0)?;
     let bundled = std::env::current_exe()
@@ -257,11 +219,16 @@ mod tests {
     #[ignore = "requires isolated executable with signed sibling packages and an empty test profile"]
     fn market_installs_all_official_packages() {
         let profile = PathBuf::from(std::env::var_os("VOXNIP_MARKET_TEST").unwrap());
-        assert_eq!(component_file::root().unwrap(), profile.join("VoXnip"));
-        assert!(!profile.join("VoXnip").exists());
+        let data = crate::portable_data().unwrap();
+        assert_eq!(
+            profile.canonicalize().unwrap(),
+            data.parent().unwrap().canonicalize().unwrap()
+        );
+        assert_eq!(component_file::root().unwrap(), data);
+        assert!(!data.exists());
         assert_eq!(bundled_plugins().len(), CATALOG.len());
         tauri::async_runtime::block_on(async {
-            for (id, _) in CATALOG {
+            for (id, _, _) in CATALOG {
                 let preview = fetch_official(id.into(), true, Channel::new(|_| Ok(())))
                     .await
                     .unwrap();
@@ -279,12 +246,13 @@ mod tests {
     #[test]
     fn identity_requires_the_official_signed_agent() {
         let valid = serde_json::json!({
-            "id":"org.voxnip.qwen", "version":env!("AGENT_VERSION"), "format":2, "capability":"compact", "protocol":"agent-text/3",
+            "id":"org.voxnip.qwen", "version":CATALOG.iter().find(|row|row.0=="qwen").unwrap().1, "format":2, "capability":"compact", "protocol":"agent-text/3",
             "access":["annotation.text","selection.image"], "signed":true, "official":true, "development":false,
             "keyId":"voxnip-release-1", "name":{}, "publisher":"VoXnip", "fingerprint":"",
             "enabled":false, "active":false, "canRollback":false
         });
-        assert!(official_agent(
+        assert!(matches_release(
+            "qwen",
             &serde_json::from_value(valid.clone()).unwrap()
         ));
         for (field, wrong) in [
@@ -308,7 +276,7 @@ mod tests {
             let mut altered = valid.clone();
             altered[field] = wrong;
             assert!(
-                !official_agent(&serde_json::from_value(altered).unwrap()),
+                !matches_release("qwen", &serde_json::from_value(altered).unwrap()),
                 "{field}"
             );
         }

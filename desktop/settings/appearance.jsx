@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { I, Toggle, useHub } from '../../prototype/settings'
+import { I, useHub } from '../../prototype/settings'
 import { Themes } from '../../prototype/customize'
 import themes from '../../prototype/themes.json'
 import { lightInk, themeKeywords } from '../../prototype/catalog'
 import { languages } from '../../prototype/locale'
-import { getGlassRuntime } from '../../prototype/vendor/liquid-glass/controls/glass/runtime'
 import { Row, Section, Select } from './controls'
+import { Toggle } from './lenses'
 import { useGlassMotion } from './glass'
 import { invoke } from './preferences'
 
@@ -15,7 +15,6 @@ const plain = matchMedia('(prefers-reduced-transparency:reduce), (forced-colors:
 export function useAppearance(config) {
   const [nativeGlass, applied] = useState(null),
     [slow, slower] = useState(false)
-  const [controls, loaded] = useState(false)
   const [system, refresh] = useState({ light: scheme.matches, plain: plain.matches })
 
   const accent = themes[config.brand]
@@ -44,15 +43,6 @@ export function useAppearance(config) {
         if (live) applied(false)
       }
     )
-    if (requestGlass)
-      getGlassRuntime().then(
-        () => {
-          if (live) loaded(true)
-        },
-        () => {
-          if (live) loaded(false)
-        }
-      )
     return () => {
       live = false
     }
@@ -88,7 +78,6 @@ export function useAppearance(config) {
     surface,
     nativeGlass,
     glass,
-    controls,
     resetPerformance: () => slower(false),
   }
 }
@@ -99,11 +88,16 @@ function Updates({ version, pendingVersion }) {
   const labels = {
     checking: '正在检查更新…',
     current: '已是最新版本',
-    pending: '版本 {version} 已就绪，下次启动生效',
+    pending: '{version} 已下载。请完全退出后重新打开，关闭设置仍会驻留托盘。',
     unpublished: '暂无正式版本',
     unavailable: '无法连接 GitHub，请稍后重试',
     rate_limited: 'GitHub 暂时限制了检查次数，请稍后再试',
     unwritable: '无法写入程序目录，请检查文件夹权限',
+    location: '无法确认当前程序位置，请完整解压到本地文件夹',
+    manifest_invalid: '更新清单校验失败，已保留当前版本',
+    incomplete: '程序下载不完整，请稍后重试',
+    stage_busy: '无法读取下载的程序，文件可能被占用，请稍后重试',
+    launch_failed: '更新程序未能启动，请检查系统提示或手动下载便携包',
     invalid: '更新校验未通过，已保留当前版本',
     busy: '正在后台检查，请稍后重试',
   }
@@ -122,7 +116,9 @@ function Updates({ version, pendingVersion }) {
         <Toggle value={config.autoUpdate} label={t('自动更新')} change={(autoUpdate) => update({ autoUpdate })} />
       </Row>
       <Row label={'VoXnip ' + version} mark="Download" hint={<span role="status" data-update-state={status.state}>{t(hint).replace('{version}', status.version)}</span>} keywords={[t('检查更新'), 'GitHub']}>
-        <button className="quiet" data-check-update disabled={['checking', 'pending'].includes(status.state)} onClick={check}>{t('检查更新')}</button>
+        {status.state === 'pending' ?
+          <button className="quiet" data-apply-update onClick={() => afterSave('settings_window', {op: 'quit'})}>{t('退出以更新')}</button> :
+          <button className="quiet" data-check-update disabled={status.state === 'checking'} onClick={check}>{t('检查更新')}</button>}
       </Row>
     </Section>
   )

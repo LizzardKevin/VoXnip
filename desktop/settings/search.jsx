@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { I, useHub } from '../../prototype/settings'
+import { useHub } from '../../prototype/settings'
+import { Glyph as I } from './glyph'
 
 const Parent = createContext('')
 const normalize = (value) => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '')

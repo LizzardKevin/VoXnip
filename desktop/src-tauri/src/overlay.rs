@@ -513,6 +513,31 @@ fn run(
                 frame.invalidate(hwnd);
                 continue;
             }
+            if next == Next::CopyProcessed {
+                if let Some(image) = scene.processed_image() {
+                    match image.finish(hwnd, Some(state.before), None::<&std::path::Path>) {
+                        Ok(receipt) if receipt.sequence.is_some() => {
+                            if keep {
+                                crate::history::remember(options, image, None, Some(&receipt.png));
+                            }
+                            return Ok(());
+                        }
+                        Ok(receipt) => {
+                            if let Some(err) = receipt.copy_error {
+                                scene.problem(err);
+                            } else {
+                                target = None;
+                                state.before = output::sequence();
+                                scene.set_destination(None);
+                                scene.notify("剪贴板已变化，未覆盖。再次确认可复制本图");
+                            }
+                        }
+                        Err(e) => scene.problem(e),
+                    }
+                    frame.invalidate(hwnd);
+                }
+                continue;
+            }
             if matches!(next, Next::CopyNotes | Next::CopyText) {
                 let notes = scene.text_for_copy();
                 if !notes.is_empty() {
@@ -591,6 +616,7 @@ fn run(
                                 frame.final_image(&scene.board, area)?,
                                 dictionary,
                                 scene.translation_pair(),
+                                &options.lang,
                             )
                         }
                     }

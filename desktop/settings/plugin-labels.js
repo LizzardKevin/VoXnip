@@ -8,7 +8,6 @@ export const pluginLabels = {
   '图片拼接': ["Combine images", "Assembler les images", "画像を連結", "Combinar imágenes", "이미지 이어 붙이기"],
   '使用本机 Agent 翻译识别出的文字': ["Translate recognized text with the local Agent", "Traduire le texte reconnu avec l’agent local", "認識した文字をローカル Agent で翻訳", "Traducir texto con el agente local", "로컬 Agent로 인식된 텍스트 번역"],
   '在历史中选中的图片': ["Images selected in history", "Images sélectionnées dans l’historique", "履歴で選択した画像", "Imágenes del historial seleccionadas", "기록에서 선택한 이미지"],
-  '在历史中选择多张图片': ["Select multiple images in history", "Sélectionnez plusieurs images dans l’historique", "履歴から複数の画像を選択", "Selecciona varias imágenes del historial", "기록에서 여러 이미지 선택"],
   '翻译需要启用 Agent 并下载本机模型': ["Enable Agent and download its model to translate", "Activez l’agent et téléchargez le modèle", "翻訳には Agent とモデルが必要です", "Activa el agente y descarga el modelo", "번역하려면 Agent 활성화 및 모델 다운로드 필요"],
   '测试精简': ["Test Compact","Tester Compact","Compact をテスト","Probar Compact","Compact 테스트"],
   '正在用例句测试精简，首次加载需要一些时间': ["Running a sample. First load may take a moment.","Test en cours. Premier chargement plus lent.","例文でテスト中。初回は時間がかかります。","Probando un ejemplo. La primera carga puede tardar.","예문으로 확인 중입니다. 처음에는 시간이 걸릴 수 있습니다."],

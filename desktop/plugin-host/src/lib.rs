@@ -77,12 +77,33 @@ impl Info {
             && self.publisher == "VoXnip"
     }
 
-    fn retired(&self) -> bool {
-        self.capability == "compact" && !self.official_agent()
+    // These signed, local previews predate the public image-output plugin.
+    // Only their exact receipts are eligible for the version correction.
+    fn preview_palette(&self, digest: &str) -> bool {
+        self.official
+            && self.signed
+            && self.id == "org.voxnip.palette"
+            && matches!(
+                (self.version.as_str(), digest),
+                (
+                    "0.1.2",
+                    "462b8288e099620509e1c0697555cb58ced0eac5448537e6e4c7e3574581a280"
+                ) | (
+                    "0.1.3",
+                    "5192fa0e9f829cc56d6247419a670bf4e8a12cfcddfec76035b266495a103271"
+                        | "ec8b7b596a7e753d1bd76826824541616cbb76844a9226dae828579e4a737c60"
+                )
+            )
     }
 
-    fn supported(&self) -> Result<()> {
-        if self.retired() {
+    fn retired(&self, digest: &str) -> bool {
+        matches!(self.capability.as_str(), "compare" | "scan")
+            || self.preview_palette(digest)
+            || self.capability == "compact" && !self.official_agent()
+    }
+
+    fn supported(&self, digest: &str) -> Result<()> {
+        if self.retired(digest) {
             Err("incompatible".into())
         } else {
             Ok(())
@@ -137,9 +158,12 @@ struct Record {
 impl Record {
     fn info(&self) -> Info {
         let mut info = Info {
-            enabled: self.enabled && !self.current.info.retired(),
-            active: self.active && !self.current.info.retired(),
-            can_rollback: self.previous.as_ref().is_some_and(|r| !r.info.retired()),
+            enabled: self.enabled && !self.current.info.retired(&self.current.digest),
+            active: self.active && !self.current.info.retired(&self.current.digest),
+            can_rollback: self
+                .previous
+                .as_ref()
+                .is_some_and(|r| !r.info.retired(&r.digest)),
             ..self.current.info.clone()
         };
         info.settings_values.extend(self.current.values.clone());
@@ -251,6 +275,12 @@ impl Catalog {
     fn path(&self, release: &Release) -> PathBuf {
         let base = self.root.join(&release.info.id);
         let version = &release.info.version;
+        if release.info.id == "org.voxnip.palette"
+            && version == "0.1.2"
+            && !release.info.preview_palette(&release.digest)
+        {
+            return base.join("palette-0.1.2");
+        }
         if release.info.signed_engine() {
             let prefix = if release.info.official_agent() {
                 "agent3"
@@ -291,7 +321,11 @@ impl Catalog {
     pub fn list(&self) -> Result<Vec<Info>> {
         let _lock = ACCESS.lock().map_err(|_| "occupied")?;
         let (_dirs, records) = self.open(false)?;
-        Ok(records.values().map(Record::info).collect())
+        Ok(records
+            .values()
+            .filter(|r| !r.current.info.preview_palette(&r.current.digest))
+            .map(Record::info)
+            .collect())
     }
 
     fn prepare(
@@ -305,7 +339,7 @@ impl Catalog {
             key.map(str::to_owned)
                 .or_else(|| records.get(id).and_then(|r| r.current.public_key.clone()))
         })?;
-        p.info.supported()?;
+        p.info.supported(&p.digest)?;
         if let Some(record) = records.get(&p.info.id) {
             let old = &record.current;
             if p.public_key != old.public_key
@@ -323,7 +357,16 @@ impl Catalog {
                         old.info.protocol.as_str(),
                         package::LEGACY_AGENT | package::AGENT_V2
                     ) && p.info.official_agent()));
-            if !migration && !next.cmp_precedence(&last).is_gt() && p.digest != old.digest {
+            let palette_migration = old.info.preview_palette(&old.digest)
+                && p.info.official
+                && p.info.signed
+                && p.info.version == "0.1.2"
+                && p.info.settings_values.contains_key("style");
+            if !migration
+                && !palette_migration
+                && !next.cmp_precedence(&last).is_gt()
+                && p.digest != old.digest
+            {
                 return Err("versionConflict".into());
             }
         }
@@ -390,7 +433,7 @@ impl Catalog {
             ),
             enabled: previous.is_none_or(|r| r.enabled),
             previous: previous
-                .filter(|r| !r.current.info.retired())
+                .filter(|r| !r.current.info.retired(&r.current.digest))
                 .map(|r| r.current.clone()),
             current,
         };
@@ -408,7 +451,7 @@ impl Catalog {
         for old in retired.into_iter().flat_map(|r| {
             r.previous
                 .into_iter()
-                .chain(Some(r.current).filter(|v| v.info.retired()))
+                .chain(Some(r.current).filter(|v| v.info.retired(&v.digest)))
         }) {
             if old.digest != digest {
                 if let Ok((held, _)) = self.checked(&old, true) {
@@ -424,7 +467,7 @@ impl Catalog {
         let _lock = ACCESS.lock().map_err(|_| "occupied")?;
         let (_dirs, mut records) = self.open(false)?;
         let current = &mut records.get_mut(id).ok_or("unavailable")?.current;
-        current.info.supported()?;
+        current.info.supported(&current.digest)?;
         settings::validate(&current.info.settings, &values)?;
         let (_guard, _) = self.checked(current, false)?;
         current.values = values;
@@ -445,7 +488,7 @@ impl Catalog {
             .any(|(k, r)| k != id && r.active && &r.current.info.capability == cap);
         let record = records.get_mut(id).ok_or("unavailable")?;
         if enabled {
-            record.current.info.supported()?;
+            record.current.info.supported(&record.current.digest)?;
             self.checked(&record.current, false)?;
         }
         record.enabled = enabled;
@@ -457,7 +500,7 @@ impl Catalog {
         let _lock = ACCESS.lock().map_err(|_| "occupied")?;
         let (_dirs, mut records) = self.open(false)?;
         let target = records.get(id).ok_or("unavailable")?;
-        target.current.info.supported()?;
+        target.current.info.supported(&target.current.digest)?;
         if !target.enabled {
             return Err("disabled".into());
         }
@@ -476,7 +519,7 @@ impl Catalog {
         let (_dirs, mut records) = self.open(false)?;
         let record = records.get_mut(id).ok_or("unavailable")?;
         let mut old = record.previous.take().ok_or("unavailable")?;
-        old.info.supported()?;
+        old.info.supported(&old.digest)?;
         let (_guard, _) = self.checked(&old, false)?;
         // A reset in the newer version also clears a shared override. Keep
         // options it couldn't represent, e.g. a removed language, for rollback.
@@ -513,19 +556,26 @@ impl Catalog {
     }
 
     pub fn launch(&self, capability: &str) -> Result<Launch> {
+        self.launch_with(capability, Values::new())
+    }
+
+    /// Validate a single invocation against the signed schema without changing preferences.
+    pub fn launch_with(&self, capability: &str, overrides: Values) -> Result<Launch> {
         let _lock = ACCESS.lock().map_err(|_| "occupied")?;
         let (_dirs, records) = self.open(false)?;
         let active = records
             .values()
             .find(|r| r.active && r.current.info.capability == capability)
             .ok_or("unavailable")?;
-        active.current.info.supported()?;
+        active.current.info.supported(&active.current.digest)?;
+        settings::validate(&active.current.info.settings, &overrides)?;
         let (held, path) = self.checked(&active.current, false)?;
         let mut command = Command::new(path);
         command.creation_flags(CREATE_NO_WINDOW);
         if active.current.info.format == 2 {
-            let values =
-                serde_json::to_string(&active.info().settings_values).map_err(|_| "invalid")?;
+            let mut settings = active.info().settings_values;
+            settings.extend(overrides);
+            let values = serde_json::to_string(&settings).map_err(|_| "invalid")?;
             command.env(SETTINGS_ENV, values);
         } else {
             command.env_remove(SETTINGS_ENV);

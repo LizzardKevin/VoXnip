@@ -40,7 +40,7 @@ use tauri::{
 };
 
 // Acceptance builds always keep their disposable profile, even with --all-features.
-const PORTABLE: bool = cfg!(all(feature = "portable", not(feature = "acceptance")));
+const PORTABLE: bool = !cfg!(feature = "acceptance");
 
 fn portable_data() -> std::io::Result<PathBuf> {
     Ok(std::env::current_exe()?.with_file_name("Data"))
@@ -306,13 +306,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let file = base.join("settings.json");
     let default_folder = if cfg!(feature = "acceptance") {
         base.join("export")
-    } else if PORTABLE {
-        base.join("Captures")
     } else {
-        app.path()
-            .picture_dir()
-            .unwrap_or_else(|_| base.clone())
-            .join("VoXnip")
+        base.join("Captures")
     }
     .to_string_lossy()
     .into_owned();
@@ -436,11 +431,7 @@ fn desktop_builder() -> tauri::Builder<tauri::Wry> {
 }
 
 #[cfg(all(not(feature = "acceptance"), not(debug_assertions)))]
-static CHANNEL: [u8; 27] = if PORTABLE {
-    *b"VoXnip update v1: portable\0"
-} else {
-    *b"VoXnip update v1: desktop\0\0"
-};
+static CHANNEL: [u8; 27] = *b"VoXnip update v1: portable\0";
 
 fn main() {
     if std::env::args_os()
@@ -474,6 +465,7 @@ fn main() {
             Some(AppDirectoriesOverride::Root(data));
     }
     let result = desktop_builder()
+        .manage(history::StitchPreview::default())
         .manage(components::Installer::default())
         .manage(voice::TestSession::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
@@ -485,6 +477,7 @@ fn main() {
             colors::remember_color,
             history::history_list,
             history::history_image,
+            history::history_stitch,
             history::history_action,
             updates::check_updates,
             save_settings,

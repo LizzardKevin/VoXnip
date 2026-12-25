@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { Context, I, Toggle, useHub } from '../../prototype/settings'
+import { Context, I, useHub } from '../../prototype/settings'
+import { Toggle } from './lenses'
 import { Field, Row, Select } from './controls'
 
 const marks = {

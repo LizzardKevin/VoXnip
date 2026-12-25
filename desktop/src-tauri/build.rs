@@ -1,18 +1,39 @@
-fn main() {
-    for (package, key) in [
-        ("qwen", "AGENT_VERSION"),
-        ("translate", "TRANSLATE_VERSION"),
-    ] {
-        let path = format!("../../plugins/{package}/plugin.json");
+fn official_catalog() {
+    let index = "../official-plugins.json";
+    println!("cargo:rerun-if-changed={index}");
+    let entries: std::collections::BTreeMap<String, String> =
+        serde_json::from_slice(&std::fs::read(index).unwrap()).unwrap();
+    let mut rows = Vec::new();
+    for (id, stem) in entries {
+        let path = format!("../../plugins/{id}/plugin.json");
         println!("cargo:rerun-if-changed={path}");
         let spec: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(spec["id"], format!("org.voxnip.{id}"));
         let version = spec["version"].as_str().unwrap();
         assert!(
             version.split('.').count() == 3 && version.split('.').all(|s| s.parse::<u32>().is_ok())
         );
-        println!("cargo:rustc-env={key}={version}");
+        assert!(stem.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'));
+        rows.push((
+            id,
+            version.to_owned(),
+            format!("VoXnip-{stem}-{version}-windows-x64.vxplugin"),
+        ));
     }
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(
+        out.join("catalog.rs"),
+        format!(
+            "const CATALOG: [(&str,&str,&str);{}] = {rows:?};",
+            rows.len()
+        ),
+    )
+    .unwrap();
+}
+
+fn main() {
+    official_catalog();
     compile_glass();
     toolbar_glyphs();
     let css = "../../prototype/settings.css";
@@ -34,7 +55,13 @@ fn main() {
 }
 
 fn compile_glass() {
-    use windows::{core::PCSTR, Win32::Graphics::Direct3D::Fxc::D3DCompile};
+    use windows::{
+        core::PCSTR,
+        Win32::Graphics::Direct3D::Fxc::{
+            D3DCompile, D3DStripShader, D3DCOMPILER_STRIP_DEBUG_INFO,
+            D3DCOMPILER_STRIP_REFLECTION_DATA, D3DCOMPILE_OPTIMIZATION_LEVEL3,
+        },
+    };
     let file = "src/overlay/graphics/glass.hlsl";
     println!("cargo:rerun-if-changed={file}");
     let source = std::fs::read(file).unwrap();
@@ -51,7 +78,7 @@ fn compile_glass() {
                 None,
                 PCSTR(name.as_ptr().cast()),
                 windows::core::s!("cs_5_0"),
-                0,
+                D3DCOMPILE_OPTIMIZATION_LEVEL3,
                 0,
                 &mut code,
                 Some(&mut diagnostic),
@@ -65,6 +92,13 @@ fn compile_glass() {
             }
             result.expect("无法编译玻璃着色器");
             let code = code.unwrap();
+            // Binding slots are explicit; runtime shader reflection is unused.
+            let code = D3DStripShader(
+                code.GetBufferPointer(),
+                code.GetBufferSize(),
+                (D3DCOMPILER_STRIP_REFLECTION_DATA.0 | D3DCOMPILER_STRIP_DEBUG_INFO.0) as u32,
+            )
+            .expect("无法精简玻璃着色器");
             std::fs::write(
                 out.join(format!("{entry}.cso")),
                 std::slice::from_raw_parts::<u8>(

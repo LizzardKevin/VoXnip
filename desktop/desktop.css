@@ -188,6 +188,8 @@ body {
   background: #ca413f;
 }
 #hub .demo-selection {
+  --frame-width: 48%;
+  --frame-height: 60%;
   height: 110px;
   border: 1px solid var(--rule);
   border-radius: 16px;
@@ -199,9 +201,25 @@ body {
   margin: 0 0 20px;
 }
 #hub .demo-selection div {
-  width: 48%;
-  height: 60%;
+  width: var(--frame-width);
+  height: var(--frame-height);
   position: relative;
+  border-style: solid;
+  border-width: var(--preview-edge, var(--edge-width));
+}
+#hub .demo-selection::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: black;
+  mask:
+    linear-gradient(black 0 0) center / var(--frame-width) var(--frame-height) no-repeat,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+  opacity: var(--preview-shade, var(--shade-opacity));
+}
+#hub .hub-scroll:has(.kit-range[data-held]) .demo-selection::before {
+  will-change: opacity;
 }
 #hub .demo-selection span {
   position: absolute;
@@ -233,6 +251,10 @@ body {
 }
 #hub .hub-row.stacked .row-name {
   grid-column: 2/-1;
+}
+#hub .hub-row.stacked .row-name small {
+  max-width: none;
+  text-wrap: pretty;
 }
 #hub .hub-row .danger {
   color: #ed776e;
@@ -405,13 +427,13 @@ body {
 #hub .native-glass {
   --nav-ink: #0b152688;
   --chip: #0713232c;
-  --body: rgb(3 10 20 / 0.61);
-  --pane: rgb(10 16 26 / 0.04);
-  --dim: #eaf0f7;
+  --body: rgb(3 9 18 / 0.568);
+  --pane: rgb(6 14 26 / 0.035);
+  --dim: #f2f6fc;
   --rule: #deeaff24;
   --key: #09131e63;
-  --lip: #f6fbffe6;
-  --bounce: #ddf7ff77;
+  --lip: #f6fbffba;
+  --bounce: #d8edff61;
   --glint: #ffffff75;
   --haze: #f0faff1a;
   --edge: #e2efff38;
@@ -423,13 +445,13 @@ body {
 #hub [data-theme='light'] .native-glass {
   --nav-ink: #ffffff9c;
   --chip: #ffffff38;
-  --body: rgb(247 250 255 / 0.6);
-  --pane: rgb(249 252 255 / 0.055);
-  --dim: #202e3a;
+  --body: rgb(248 251 255 / 0.555);
+  --pane: rgb(250 252 255 / 0.045);
+  --dim: #192533;
   --rule: #14234320;
   --key: #f7fbff6b;
-  --lip: white;
-  --bounce: #fffd;
+  --lip: #ffffffeb;
+  --bounce: #ffffffaf;
   --glint: #fffffff2;
   --haze: #ffffff4d;
   --edge: #ffffffc9;
@@ -440,66 +462,52 @@ body {
 }
 #hub .native-glass .settings-layout {
   --glaze: linear-gradient(153deg, var(--haze), transparent 41%, transparent 68%, #effbff12);
-  --highlight: radial-gradient(ellipse 45px 21px at var(--beam, 32%) -5%, var(--glint), transparent);
   --raised:
     inset 0 1px 0.5px var(--glint), inset 0 -1px 0.7px var(--edge), inset 0 -3px 5px -3px var(--shade),
     0 3px 8px -3px var(--shadow);
-  background: none;
-  box-shadow: none;
 }
+/* Keep the two stationary faces below scrolling content. The soft lip
+   fades out toward the middle of each side instead of outlining the window. */
+#hub .native-glass::before,
 #hub .native-glass .settings-layout::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
+}
+#hub .native-glass::before {
+  padding: 1.25px;
+  background: linear-gradient(135deg,
+    var(--lip), var(--bounce) 9%, #d6eeff14 30%, var(--bounce) 48%,
+    #e7f5ff1a 68%, var(--edge) 86%, var(--lip));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+#hub .native-glass .settings-layout {
+  background:
+    radial-gradient(ellipse 118px 33px at 22px 0, var(--bounce), transparent),
+    radial-gradient(ellipse 85px 19px at 99% 100%, var(--haze), transparent);
+  box-shadow:
+    inset 0 2px 3px -2px var(--glint), inset 0 -2px 4px -3px var(--bounce),
+    inset 3px 1px 8px -5px var(--haze), inset -2px -3px 8px -5px var(--edge);
+}
+#hub .native-glass .settings-layout::before {
   z-index: -1;
   background: var(--body);
   mask:
-    linear-gradient(90deg, #0002 2px, #000 14px, #000 calc(100% - 14px), #0002 calc(100% - 2px)),
-    linear-gradient(#0002 2px, #000 14px, #000 calc(100% - 14px), #0002 calc(100% - 2px));
+    linear-gradient(90deg, #0002 1px, #000 13px, #000 calc(100% - 13px), #0002 calc(100% - 1px)),
+    linear-gradient(#0002 1px, #000 13px, #000 calc(100% - 13px), #0002 calc(100% - 1px));
   mask-composite: intersect;
 }
 #hub .native-glass .hub-content {
   background: var(--pane);
 }
-#hub .native-glass::after,
-#hub .native-glass .settings-layout::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-}
-#hub .native-glass::after {
-  padding: 1.35px;
-  background: linear-gradient(
-    133deg,
-    var(--lip) 1%,
-    var(--edge) 21%,
-    var(--bounce) 33%,
-    var(--edge) 48%,
-    #ffffff2e 67%,
-    var(--bounce) 87%,
-    var(--lip) 99%
-  );
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-#hub .native-glass .settings-layout::after {
-  box-shadow:
-    inset 0 2px 3px -1px var(--glint),
-    inset 0 -2px 3px -2px var(--bounce),
-    inset 2px 1px 10px -4px var(--haze),
-    inset -3px -5px 10px -6px var(--edge);
-  background:
-    radial-gradient(ellipse 100px 34px at 14px 0, var(--bounce), transparent),
-    radial-gradient(ellipse 65px 40px at 99% 100%, var(--haze), transparent);
-}
 #hub .native-glass .side-rail {
   background: linear-gradient(140deg, #ffffff06, transparent 52%, #eafcff03);
+}
+#hub [data-theme='dark'] .native-glass .side-rail {
+  background-color: #030b1810;
 }
 #hub .native-glass .hub-title {
   background: linear-gradient(#f8fdff06, transparent);
@@ -512,6 +520,14 @@ body {
   position: relative;
   isolation: isolate;
 }
+/* Transparent scrolling otherwise invalidates the window and its rim. Let
+   Chromium composite the scrolling pane without a layer for every row. */
+#hub .native-glass .hub-scroll {
+  will-change: scroll-position;
+}
+#hub .native-glass .themes button {
+  transition: scale 130ms;
+}
 #hub .native-glass .segment {
   border-color: var(--rule);
   background: var(--well);
@@ -523,10 +539,14 @@ body {
 #hub .native-glass .segment button {
   border-radius: 10px;
 }
+#hub [data-theme='light'] .native-glass .segment button[aria-pressed='false'] {
+  color: #0d1926;
+}
 #hub .native-glass :is(.side-rail nav button, .segment button) {
   position: relative;
   isolation: isolate;
   border-color: transparent;
+  scale: 1;
 }
 #hub .native-glass :is(.side-rail nav button[aria-current], .segment button[aria-pressed='true']) {
   background: transparent;
@@ -534,6 +554,9 @@ body {
 }
 #hub .native-glass .side-rail nav button[aria-current] {
   color: color-mix(in srgb, var(--signal) 67%, var(--fg));
+}
+#hub .native-glass .side-rail nav button:not([aria-current]):hover {
+  background-color: color-mix(in srgb, var(--nav-ink) 32%, transparent);
 }
 #hub .native-glass .segment button[aria-pressed='true']::before,
 #hub .native-glass .side-rail nav button[aria-current]::before {
@@ -544,13 +567,19 @@ body {
   border-radius: inherit;
   pointer-events: none;
   transform-origin: 0 0;
-  background: var(--glaze), var(--selected);
-  box-shadow: var(--raised);
+  background:
+    radial-gradient(ellipse 56% 52% at 22% -7%, var(--haze), transparent),
+    var(--glaze), var(--selected);
+  box-shadow:
+    inset 0 1px 1px var(--glint),
+    inset 1px 0 1px var(--edge),
+    inset 0 -2px 3px -2px var(--shade),
+    0 2px 6px -2px var(--shadow);
   outline: 1px solid var(--edge);
   outline-offset: -1px;
 }
 #hub .native-glass .side-rail nav button[aria-current]::before {
-  background: var(--glaze), color-mix(in srgb, var(--icon-accent) 13%, var(--nav-ink));
+  background-color: color-mix(in srgb, var(--icon-accent) 13%, var(--nav-ink));
   outline-color: color-mix(in srgb, var(--icon-accent) 34%, var(--edge));
 }
 #hub
@@ -580,7 +609,10 @@ body {
     0 3px 8px -4px var(--shadow);
 }
 #hub .native-glass .hub-section h2 {
-  color: color-mix(in srgb, var(--signal) 76%, var(--fg));
+  color: color-mix(in srgb, var(--signal) 16%, white);
+}
+#hub [data-theme='light'] .native-glass .hub-section h2 {
+  color: color-mix(in srgb, var(--signal) 39%, #030e18);
 }
 #hub .native-glass .version {
   opacity: 1;
@@ -593,13 +625,14 @@ body {
     var(--raised),
     0 3px 12px -5px color-mix(in srgb, var(--icon-accent) 42%, transparent);
 }
-#hub .native-glass .themes .brand-mark,
-#hub .native-glass :is(.diagram, .tool-glyph, .side-rail nav .glyph) {
+#hub .native-glass .themes button[aria-pressed='true'] .brand-mark {
   filter: drop-shadow(0 1px 1px var(--shadow));
 }
 #hub .native-glass .primary {
   font-weight: 600;
-  background: linear-gradient(165deg, #ffffff70, transparent 50%, #07213a0d), var(--lime) !important;
+  background:
+    linear-gradient(165deg, #ffffff70, transparent 50%, #07213a0d),
+    color-mix(in srgb, var(--lime) 90%, transparent) !important;
   box-shadow:
     inset 0 1px 1px #fffffff2,
     inset 0 -2px 2px #2d3d5a26,
@@ -608,7 +641,7 @@ body {
     0 4px 17px -6px color-mix(in srgb, var(--lime) 43%, transparent);
 }
 #hub .native-glass .primary:hover {
-  filter: brightness(1.04);
+  filter: none;
 }
 #hub
   .native-glass
@@ -631,12 +664,15 @@ body {
   )::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 14%;
   pointer-events: none;
   border-radius: inherit;
   opacity: 0;
-  background: var(--highlight);
-  transition: opacity 0.18s;
+  background:
+    radial-gradient(ellipse 38% 2px at 50% 0, var(--lip), transparent),
+    radial-gradient(ellipse 42% 15px at 50% -3px, var(--glint), transparent);
+  transform: translateX(-16%);
+  transition: opacity 125ms, transform 225ms ease-out;
 }
 #hub
   .native-glass
@@ -652,7 +688,8 @@ body {
     .edit-folder,
     .pick-folder
   ):hover:not(:disabled)::after {
-  opacity: 0.57;
+  opacity: 0.72;
+  transform: translateX(8%);
 }
 #hub
   .native-glass
@@ -783,7 +820,7 @@ body {
     }
     #hub .native-glass .menu-select select::picker(select) {
       background: var(--glaze), color-mix(in srgb, var(--solid) 60%, transparent);
-      backdrop-filter: blur(13px) saturate(145%);
+      backdrop-filter: blur(8px) saturate(130%);
       border-color: var(--edge);
       box-shadow:
         inset 0 1px 0.6px var(--lip),
@@ -836,28 +873,18 @@ body {
     inset 0 -1px 1px #060e262b,
     0 2px 4px var(--shadow);
 }
-#hub .native-glass :is(.kit-switch, .kit-range) canvas {
-  filter: drop-shadow(0 1px 1px var(--shadow));
-}
-#hub .native-glass :is(.kit-switch button, .kit-range [role='slider']):focus-visible {
-  outline: 2px solid var(--signal);
-  outline-offset: 3px;
-}
-#hub .native-glass .kit-switch {
-  border-radius: 22px;
-  box-shadow:
-    0 1px 1px var(--edge),
-    0 -1px 1px var(--shade);
-}
 @media (prefers-reduced-motion: reduce) {
   #hub .native-glass *,
+  #hub .native-glass *::before,
   #hub .native-glass *::after {
     transition: none !important;
     animation: none !important;
   }
 }
+#hub .native-glass [data-motion='false'] *::before,
 #hub .native-glass [data-motion='false'] *::after {
-  transition: none;
+  transition: none !important;
+  animation: none !important;
 }
 
 #hub .tour {
@@ -873,19 +900,16 @@ body {
   box-shadow: 0 16px 58px #02081752;
   scrollbar-width: thin;
 }
-#hub .native-glass .tour {
-  background: var(--glaze), color-mix(in srgb, var(--solid) 89%, transparent);
+#hub .native-glass :is(.tour, .plugin-dialog) {
+  background: var(--glaze), color-mix(in srgb, var(--solid) 78%, transparent);
   box-shadow:
     var(--raised),
     0 20px 65px #0309155c;
-  backdrop-filter: blur(28px);
+  backdrop-filter: blur(11px) saturate(125%);
 }
-#hub .tour::backdrop {
+#hub :is(.tour, .plugin-dialog)::backdrop {
   border-radius: var(--window-radius);
   background: #080f1e70;
-}
-#hub .native-glass .tour::backdrop {
-  backdrop-filter: blur(5px);
 }
 #hub .tour-scene {
   height: clamp(100px, 24vh, 168px);
@@ -1078,18 +1102,6 @@ body {
   flex-direction: column;
   gap: 15px;
 }
-#hub .native-glass .plugin-dialog {
-  background: var(--glaze), color-mix(in srgb, var(--solid) 89%, transparent);
-  box-shadow: var(--raised), 0 20px 65px #0309155c;
-  backdrop-filter: blur(28px);
-}
-#hub .plugin-dialog::backdrop {
-  border-radius: var(--window-radius);
-  background: #080f1e70;
-}
-#hub .native-glass .plugin-dialog::backdrop {
-  backdrop-filter: blur(5px);
-}
 #hub .plugin-dialog :is(h2, p, dd) {
   margin: 0;
 }
@@ -1258,10 +1270,23 @@ body {
   flex-wrap: wrap;
 }
 
-#hub .market-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;margin:12px 0 24px}
+#hub .market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 24px}
 #hub .market-grid .market-tile{display:flex;position:relative;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:14px 5px;border:1px solid var(--rule);border-radius:18px;min-height:112px;color:var(--fg);background:var(--soft);white-space:normal;font-size:13px;line-height:1.3}
 #hub .native-glass .market-tile{background:var(--glaze),var(--soft);box-shadow:var(--raised)}
 #hub .market-tile:hover{border-color:var(--icon-accent)}
+@media(min-width:931px){
+  #hub .market-grid .market-tile{
+    flex-direction:row;
+    justify-content:flex-start;
+    gap:12px;
+    text-align:left;
+    padding:12px 27px 12px 15px;
+    min-height:76px;
+  }
+  #hub .market-tile .market-icon{flex-shrink:0}
+  #hub .market-tile .market-ok{top:50%;transform:translateY(-50%)}
+}
+#hub .market-tile b{overflow-wrap:anywhere}
 .market-icon{display:grid;place-items:center;color:var(--icon-accent);width:46px;height:46px;border-radius:15px;background:color-mix(in srgb,var(--icon-accent) 14%,transparent)}
 .market-ok{position:absolute;top:9px;right:9px;color:var(--icon-accent)}
 .market-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}

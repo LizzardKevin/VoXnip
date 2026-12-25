@@ -1,10 +1,10 @@
-# VoXnip 便携包和桌面更新资源
+# VoXnip 便携包和便携更新资源
 
 在 Windows 上使用 Python 3.12 或更高版本，从仓库根目录运行。打包工具只在本机生成文件，不执行输入程序，也不上传资源。
 
-## 制作 0.1.1 两种便携包
+## 制作 0.1.2 两种便携包
 
-准备已审查的 `desktop/build.ps1 -Portable` 产出的基础 ZIP、匹配的官方签名 Agent 文件、Rust 工具链和已缓存的插件宿主锁定依赖。分别将输入路径赋给 `$baseZip` 和 `$agent`，用独立核对过的 SHA-256 填入 `$baseHash` 和 `$agentHash`。输出目录应与输入目录分开。
+准备已审查的 `desktop/build.ps1` 产出的基础 ZIP、匹配的官方签名 Agent 文件、Rust 工具链和已缓存的插件宿主锁定依赖。分别将输入路径赋给 `$baseZip` 和 `$agent`，用独立核对过的 SHA-256 填入 `$baseHash` 和 `$agentHash`。输出目录应与输入目录分开。
 
 ```powershell
 python -B tools/release/pack_portable.py $baseZip $agent artifacts/portable-pair `
@@ -13,8 +13,8 @@ python -B tools/release/pack_portable.py $baseZip $agent artifacts/portable-pair
 
 工具保留程序、项目许可、界面许可和第三方声明，用 [desktop/portable.txt](../../desktop/portable.txt) 更新说明。它在临时目录中调用[插件宿主](../../desktop/plugin-host/examples/prepare_agent.rs)验签并安装，再把两份 ZIP 分别解压，复核程序版本、便携标记、签名、插件文件和启用状态。无需私钥。两包均不含模型和用户配置。
 
-- `VoXnip-0.1.1-windows-x64-portable.zip` 不含 `Data`。
-- `VoXnip-0.1.1-windows-x64-portable-with-Agent.zip` 的 `Data` 只包含新建的插件目录、签名回执和 Agent 文件。首次启动无需运行安装程序。`AGENT-TERMS.txt` 来自已验签的 Agent 许可，用户首次使用本地模型前在设置中独立确认。切勿把同意记录或其他个人数据装入发行包。
+- `VoXnip-0.1.2-windows-x64-portable.zip` 不含 `Data`。
+- `VoXnip-0.1.2-windows-x64-portable-with-Agent.zip` 的 `Data` 只包含新建的插件目录、签名回执和 Agent 文件。首次启动无需运行安装程序。`AGENT-TERMS.txt` 来自已验签的 Agent 许可，用户首次使用本地模型前在设置中独立确认。切勿把同意记录或其他个人数据装入发行包。
 
 换目录重打包时，使用相同的输入、说明、依赖和压缩工具版本，可对照输出的文件大小和 SHA-256。升级只替换程序、说明及许可，保留用户自己的 `Data`。有关再发行条件和插件导入方式见[插件说明](../../plugins/README.md)。
 
@@ -22,27 +22,25 @@ python -B tools/release/pack_portable.py $baseZip $agent artifacts/portable-pair
 
 ## 准备稳定版
 
-更新签名需要 `cryptography`。只使用已审查源码在可信环境构建的普通版和便携版。普通版可取自 `artifacts/M2/VoXnip.exe`，便携版可从同一版本的便携压缩包中提取 `VoXnip/VoXnip.exe`。两次编译可能复用同一构建路径，请分别保留成品。
+只生成 Windows x64 便携版。更新签名需要 `cryptography`。从已审查的便携压缩包中提取 `VoXnip/VoXnip.exe`，用与客户端信任公钥匹配的已有签名文件准备附件。
 
-下例使用版本 `0.1.1`。将 `$keyFile` 指向与客户端信任公钥对应的现有 Windows DPAPI 保护签名文件。由持有该文件的 Windows 账户运行，签名文件保存在仓库和发布目录之外。
+下例使用版本 `0.1.2`。将 `$keyFile` 指向与客户端信任公钥对应的现有 Windows DPAPI 保护签名文件。由持有该文件的 Windows 账户运行，签名文件保存在仓库和发布目录之外。
 
 ```powershell
-python tools/release/pack_update.py --version 0.1.1 `
-  --desktop artifacts/M2/VoXnip.exe `
+python tools/release/pack_update.py --version 0.1.2 `
   --portable artifacts/portable/VoXnip/VoXnip.exe `
-  --out artifacts/update-0.1.1 --key-file $keyFile
+  --out artifacts/update-0.1.2 --key-file $keyFile
 ```
 
-输出目录须尚未存在。将生成的四个文件原样附到 GitHub 稳定发布 `v0.1.1`，保持文件名和内容不变。
+输出目录须尚未存在。将生成的三个文件原样附到 GitHub 稳定发布 `v0.1.2`，保持文件名和内容不变。
 
-- `VoXnip-0.1.1-windows-x64-desktop.exe`
-- `VoXnip-0.1.1-windows-x64-portable.exe`
+- `VoXnip-0.1.2-windows-x64-portable.exe`
 - `voxnip-update.json`
 - `voxnip-update.sig`
 
-工具核对 Windows x64 图形程序、产品名、版本号、正式版标记、两份文件的差异和每份 256 MiB 上限。这些检查用于防止选错文件，文件内标记本身不能证明来源。
+工具核对 Windows x64 图形程序、产品名、版本号、正式版标记、唯一便携标记和 256 MiB 上限。这些检查用于防止选错文件，文件内标记本身不能证明来源。
 
-格式 1 的清单以 UTF-8 写入，不带 BOM，记录两版的文件名、字节数和小写 SHA-256。签名消息依次为 ASCII 文本 `VoXnip desktop update v1`、一个零字节和清单原始字节。签名文件仅含标准 Base64 编码的 Ed25519 签名。重新排版清单会使签名失效。
+格式 1 的清单以 UTF-8 写入，不带 BOM，记录便携版的文件名、字节数和小写 SHA-256。0.1.0 与 0.1.1 的便携更新器在选择通道前要求同时解析旧 desktop 字段，故该字段保留为停用记录（长度 1、全零摘要），没有对应文件，不构建也不上传普通版。旧普通版用户请在新目录解压便携版，先备份应用数据，不要用便携程序直接替换普通版。签名消息依次为 ASCII 文本 `VoXnip desktop update v1`、一个零字节和清单原始字节。签名文件仅含标准 Base64 编码的 Ed25519 签名。重新排版清单会使签名失效。
 
 ## 本地自测
 

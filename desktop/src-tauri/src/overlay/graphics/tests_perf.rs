@@ -5,6 +5,9 @@ use crate::{
 };
 use std::time::Instant;
 
+mod benchmark;
+mod interaction;
+
 fn options() -> Options {
     let mut o = Config::default().options();
     o.editor.snap = Snap::Off;
@@ -83,6 +86,283 @@ fn first_stroke_restores_only_its_old_pixels_including_nonopaque_source() {
 }
 
 #[test]
+fn retained_controls_match_full_preview_and_never_reach_export_in_all_languages() {
+    use crate::overlay::screen::Screen;
+    let bounds = Area::new(0, 0, 1503, 737);
+    let desktop = bounds.shift(-1280, -190);
+    let (mut frame, _) = fixture(bounds);
+    let (mut reference, _) = fixture(bounds);
+    pattern(&mut frame);
+    pattern(&mut reference);
+    let crop = bounds.inset(9);
+    let raw = reference.crop(crop).unwrap();
+    let mut o = options();
+    o.editor.coordinate = true;
+    for (i, language) in ["zh", "en", "ja", "ko", "fr", "es"].into_iter().enumerate() {
+        o.lang = language.into();
+        for (index, (dark, glass)) in [(true, true), (true, false), (false, true), (false, false)]
+            .into_iter()
+            .enumerate()
+        {
+            o.dark = dark;
+            o.glass = glass;
+            o.roomy = (i + index) % 2 == 0;
+            let mut s = Scene::new(
+                null_mut(),
+                desktop,
+                Point(100, 124),
+                &o,
+                Doc::default(),
+                false,
+            );
+            s.board.doc.set_crop(Some(crop.into()));
+            let dpi = [96, 120, 144, 192][(i + index) % 4];
+            s.preview_tools(Screen {
+                full: bounds,
+                work: bounds.inset(15),
+                dpi,
+            });
+            let buttons = s.preview_button_centers();
+            for p in [buttons[3], buttons[7], *buttons.last().unwrap()] {
+                s.move_to(p);
+                unsafe {
+                    frame.render(&s).unwrap();
+                    full(&mut reference, &s);
+                    GdiFlush();
+                }
+                assert!(
+                    frame.back.data() == reference.back.data(),
+                    "控件复用后画面不一致 {language} {dpi} glass={glass} dark={dark} {p:?}"
+                );
+                assert_eq!(
+                    frame.sample(&s.board, p).unwrap(),
+                    frame.source.data()[(p.1 * bounds.width + p.0) as usize] & 0xffffff
+                );
+            }
+            assert!(
+                frame.final_image(&s.board, crop).unwrap().pixels == raw.pixels,
+                "控件不能进入成图"
+            );
+        }
+    }
+}
+
+#[test]
+fn numeric_overlay_text_matches_native_layout_and_clipping() {
+    unsafe {
+        let mut rendered = Surface::new(480, 128).unwrap();
+        let mut reference = Surface::new(480, 128).unwrap();
+        let dc = rendered.dc;
+        for language in ["zh", "en", "ja", "ko", "es", "fr"] {
+            let mut fonts = Fonts::default();
+            for dpi in [96, 120, 144, 192] {
+                let px = |v: i32| (v * dpi + 48) / 96;
+                for (value, font, w, h) in [
+                    ("1920 × 1048", 13, 114, 26),
+                    ("RGB  128  95  135", 12, 156, 18),
+                    ("HSL  273°  52%  88%", 12, 156, 18),
+                    ("#417875  ·  C", 14, 132, 26),
+                    ("24", 13, 34, 24),
+                    ("3840 × 2160   (-1920, -104)", 13, 80, 26),
+                ] {
+                    let area = Area::new(5, 3, px(w), px(h));
+                    let mut palette = Palette::new(rendered.data_mut(), 480, 128);
+                    palette.label(area, value, px(font), 0xf3f7fb);
+                    fonts.finish(dc, palette.into_labels(), language);
+                    let face = fonts
+                        .faces
+                        .iter()
+                        .rev()
+                        .find(|f| f.size == px(font))
+                        .unwrap();
+                    let old = SelectObject(reference.dc, face.font);
+                    SetBkMode(reference.dc, TRANSPARENT as i32);
+                    SetTextColor(reference.dc, color(0xf3f7fb));
+                    let text = value.encode_utf16().collect::<Vec<_>>();
+                    DrawTextW(
+                        reference.dc,
+                        text.as_ptr(),
+                        text.len() as i32,
+                        &mut area.rect(),
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
+                    );
+                    SelectObject(reference.dc, old);
+                    GdiFlush();
+                    assert!(
+                        rendered.data() == reference.data(),
+                        "数值绘制与原生排版不符 {language} {dpi} {value}"
+                    );
+                    rendered.data_mut().fill(0);
+                    reference.data_mut().fill(0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn moving_over_constant_colour_then_a_mask_refreshes_every_control() {
+    use crate::markup::{Mark, Style, Tool};
+    use crate::overlay::screen::Screen;
+    let bounds = Area::new(0, 0, 1860, 920);
+    let (mut frame, _) = fixture(bounds);
+    let (mut reference, _) = fixture(bounds);
+    let o = options();
+    let mut s = Scene::new(null_mut(), bounds, Point(76, 81), &o, Doc::default(), false);
+    s.board.doc.set_crop(Some(bounds.into()));
+    let mut mask = Mark::new(Tool::Cover, Point(301, 184).into(), &Style::default(), 0);
+    mask.straight();
+    mask.drag(Point(1064, 791).into(), false);
+    assert!(s.board.doc.add(mask));
+    s.board.touch();
+    s.preview_tools(Screen {
+        full: bounds,
+        work: bounds,
+        dpi: 96,
+    });
+    let grip = s.preview_button_centers()[0];
+    s.press(grip, false, 0).unwrap();
+    for p in [
+        grip,
+        grip.offset(-42, 0),
+        grip.offset(-76, 0),
+        Point(731, 609),
+        Point(457, 530),
+        Point(304, 480),
+        Point(325, 480),
+    ] {
+        s.move_to(p);
+        reference.preview = Preview::default();
+        unsafe {
+            frame.render(&s).unwrap();
+            reference.render(&s).unwrap();
+            GdiFlush();
+        }
+        assert!(
+            frame.back.data() == reference.back.data(),
+            "移动玻璃后不能保留旧背景或遮挡前的像素"
+        );
+    }
+    s.release(Point(325, 480)).unwrap();
+    assert_eq!(
+        frame.sample(&s.board, Point(660, 503)).unwrap(),
+        Style::default().color & 0xffffff
+    );
+}
+
+#[test]
+fn pointer_reflection_is_local_and_has_no_idle_timer_or_solid_work() {
+    use crate::overlay::screen::Screen;
+    let bounds = Area::new(0, 0, 1480, 840);
+    let (mut frame, _) = fixture(bounds);
+    pattern(&mut frame);
+    for (glass, motion) in [(true, true), (true, false), (false, true)] {
+        let mut o = options();
+        o.glass = glass;
+        o.editor.motion = motion;
+        let mut s = Scene::new(null_mut(), bounds, Point(40, 40), &o, Doc::default(), false);
+        s.board.doc.set_crop(Some(bounds.into()));
+        s.preview_tools(Screen {
+            full: bounds,
+            work: bounds,
+            dpi: 96,
+        });
+        let button = s.preview_button_centers()[4];
+        let start = button.offset(-10, 0);
+        s.move_to(start);
+        unsafe {
+            frame.render(&s).unwrap();
+            GdiFlush();
+        }
+        let before = frame.back.data().to_vec();
+        s.dirty = false;
+        s.move_to(start);
+        assert!(!s.dirty);
+        s.move_to(button.offset(10, 0));
+        assert_eq!(s.dirty, glass && motion);
+        unsafe {
+            frame.render(&s).unwrap();
+            GdiFlush();
+        }
+        let mut changed = 0;
+        for (i, (a, b)) in before.iter().zip(frame.back.data()).enumerate() {
+            if a != b {
+                let x = i as i32 % bounds.width;
+                let y = i as i32 / bounds.width;
+                assert!(button.close(Point(x, y), 24));
+                changed += 1;
+            }
+        }
+        assert_eq!(changed > 0, glass && motion);
+        s.dirty = false;
+        s.move_to(button.offset(10, 0));
+        assert!(!s.dirty);
+        assert!(s.next_wake(Instant::now()).is_none());
+    }
+}
+
+#[test]
+fn hovering_only_updates_affected_buttons_but_redactions_force_a_fresh_backdrop() {
+    use crate::markup::{Mark, Style, Tool};
+    use crate::overlay::screen::Screen;
+    let bounds = Area::new(0, 0, 1679, 832);
+    let (mut frame, _) = fixture(bounds);
+    let (mut reference, _) = fixture(bounds);
+    pattern(&mut frame);
+    pattern(&mut reference);
+    let mut o = options();
+    for dpi in [96, 120, 144, 192] {
+        o.dark = dpi == 96 || dpi == 144;
+        let mut s = Scene::new(
+            null_mut(),
+            bounds,
+            Point(120, 240),
+            &o,
+            Doc::default(),
+            false,
+        );
+        s.board.doc.set_crop(Some(bounds.into()));
+        s.preview_tools(Screen {
+            full: bounds,
+            work: bounds,
+            dpi,
+        });
+        let buttons = s.preview_button_centers();
+        let mut compare = |s: &Scene<'_>| {
+            reference.preview = Preview::default();
+            let dirty = unsafe { frame.render(s).unwrap() };
+            unsafe {
+                reference.render(s).unwrap();
+                GdiFlush();
+            }
+            assert!(
+                frame.back.data() == reference.back.data(),
+                "悬停更新时应保留完整预览，DPI={dpi}，指针={:?}",
+                s.sample_point()
+            );
+            dirty.iter().map(|r| r.width * r.height).sum::<i32>()
+        };
+        compare(&s);
+        for &p in buttons.iter().chain(buttons.iter().rev()).step_by(3) {
+            s.move_to(p);
+            assert!(compare(&s) < bounds.width * bounds.height / 12);
+        }
+        let mut cover = Mark::new(Tool::Cover, Point(90, 515).into(), &Style::default(), 0);
+        cover.straight();
+        cover.drag(Point(1620, 830).into(), false);
+        assert!(s.board.doc.add(cover));
+        s.board.touch();
+        assert!(compare(&s) >= bounds.width * bounds.height);
+        s.move_to(buttons[2]);
+        compare(&s);
+        s.board.undo();
+        compare(&s);
+        s.move_to(Point(100, 130));
+        compare(&s);
+    }
+}
+
+#[test]
 fn partial_refresh_matches_full_after_move_resize_redact_and_undo() {
     use crate::markup::{Mark, Style, Tool};
     let bounds = Area::new(0, 0, 1399, 749);
@@ -129,20 +409,16 @@ fn partial_refresh_matches_full_after_move_resize_redact_and_undo() {
     }
 }
 
-#[test]
-#[ignore = "需要支持 Direct3D 11 的显卡及隐藏窗口"]
-fn gpu_present_retains_every_pixel_between_dirty_frames() {
-    use crate::markup::{Mark, Style, Tool};
-    struct Hidden(HWND);
-    impl Drop for Hidden {
-        fn drop(&mut self) {
-            unsafe {
-                DestroyWindow(self.0);
-            }
+struct Hidden(HWND);
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        unsafe {
+            DestroyWindow(self.0);
         }
     }
-    unsafe {
-        let bounds = Area::new(0, 0, 1313, 711);
+}
+impl Hidden {
+    unsafe fn new(bounds: Area) -> Self {
         let window = Hidden(CreateWindowExW(
             WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             w!("STATIC"),
@@ -158,22 +434,29 @@ fn gpu_present_retains_every_pixel_between_dirty_frames() {
             null_mut(),
         ));
         assert!(!window.0.is_null());
+        window
+    }
+}
+
+#[test]
+#[ignore = "需要支持 Direct3D 11 的显卡，绘制到独立位图"]
+fn gpu_lenses_and_native_present_retain_every_pixel_between_dirty_frames() {
+    use crate::markup::{Mark, Style, Tool};
+    unsafe {
+        let bounds = Area::new(0, 0, 1313, 711);
         let (mut frame, _) = fixture(bounds);
         pattern(&mut frame);
         frame.preview.lenses.device = Some(gpu::Device::open().unwrap());
         let o = options();
         let p = Point(30, 60);
         let mut scene = Scene::new(null_mut(), bounds, p, &o, Doc::default(), false);
+        let visible = Surface::new(bounds.width, bounds.height).unwrap();
         let mut check = |scene: &Scene<'_>| {
-            frame.invalidate(window.0);
-            frame.paint(window.0, scene).unwrap();
-            let device = frame
-                .preview
-                .lenses
-                .device
-                .as_ref()
-                .expect("显卡预览意外回退");
-            let rendered = device.readback(bounds).unwrap();
+            let changed = frame.render(scene).unwrap();
+            frame.present(visible.dc, &changed).unwrap();
+            GdiFlush();
+            assert!(frame.preview.lenses.device.is_some(), "显卡预览意外回退");
+            let rendered = visible.data();
             let mismatch = rendered
                 .iter()
                 .zip(frame.back.data())
@@ -205,7 +488,6 @@ fn gpu_present_retains_every_pixel_between_dirty_frames() {
         check(&scene);
         scene.board.undo();
         check(&scene);
-        assert_eq!(IsWindowVisible(window.0), 0);
     }
 }
 
@@ -214,10 +496,17 @@ fn gpu_present_retains_every_pixel_between_dirty_frames() {
 fn physical_gpu_matches_reference_glass() {
     let mut device = unsafe { gpu::Device::open().unwrap() };
     let mut max_error = 0;
-    for (w, h) in [(423, 47), (61, 26), (1057, 83)] {
+    for (w, h) in [(423, 47), (61, 26), (1057, 83), (317, 37)] {
         let rect = Area::new(0, 0, w, h);
         let (mut frame, _) = fixture(rect);
         pattern(&mut frame);
+        if w == 317 {
+            // Distinct high-frequency colours after a larger patch expose
+            // both stale scratch padding and interpolation errors.
+            for (i, p) in frame.source.data_mut().iter_mut().enumerate() {
+                *p = 0xff00_0000 | (i as u32).wrapping_mul(0x7348_97c5);
+            }
+        }
         for dark in [true, false] {
             for scale in [1., 1.25, 1.5, 2.] {
                 let glass = Glass { dark, scale };

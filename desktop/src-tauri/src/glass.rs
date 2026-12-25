@@ -30,7 +30,7 @@ thread_local! {
 struct Layer {
     target: DesktopWindowTarget,
     sprite: SpriteVisual,
-    body: SpriteVisual,
+    last: Option<(u32, u32, f32)>,
     stencil: SpriteVisual,
     aperture: CompositionRoundedRectangleGeometry,
     surface: CompositionVisualSurface,
@@ -67,8 +67,6 @@ impl Layer {
         let interop: ICompositorDesktopInterop = compositor.cast()?;
         let target = unsafe { interop.CreateDesktopWindowTarget(hwnd, false)? };
         let sprite = compositor.CreateSpriteVisual()?;
-        let body = compositor.CreateSpriteVisual()?;
-        sprite.Children()?.InsertAtTop(&body)?;
         let mask = compositor.CreateRoundedRectangleGeometry()?;
         sprite.SetClip(&compositor.CreateGeometricClipWithGeometry(&mask)?)?;
         // This offscreen visual contains only the shape of the lens. The
@@ -89,7 +87,7 @@ impl Layer {
         Ok(Self {
             target,
             sprite,
-            body,
+            last: None,
             stencil,
             aperture,
             surface,
@@ -97,23 +95,26 @@ impl Layer {
         })
     }
 
-    fn size(&self, window: &tauri::WebviewWindow) -> Result<()> {
+    fn size(&mut self, window: &tauri::WebviewWindow) -> Result<()> {
         let s = window.inner_size().map_err(|_| E_FAIL)?;
         if s.width == 0 || s.height == 0 {
             return Ok(());
         }
         let radius = env!("SETTINGS_RADIUS").parse::<f32>().unwrap()
             * window.scale_factor().map_err(|_| E_FAIL)? as f32;
+        let next = (s.width, s.height, radius);
+        if self.last == Some(next) {
+            return Ok(());
+        }
         let size = Vector2 {
             X: s.width as f32,
             Y: s.height as f32,
         };
         let inset = radius * lens::APERTURE_INSET;
         // Rebuild the effect only when crossing to a different scale factor.
-        if self.mask.CornerRadius()?.X != radius {
-            let (rim, body) = lens::brushes(&self.sprite.Compositor()?, &self.surface, radius)?;
-            self.sprite.SetBrush(&rim)?;
-            self.body.SetBrush(&body)?;
+        if self.last.is_none_or(|(_, _, old)| old != radius) {
+            let brush = lens::brush(&self.sprite.Compositor()?, &self.surface, radius)?;
+            self.sprite.SetBrush(&brush)?;
             self.aperture.SetOffset(Vector2 { X: inset, Y: inset })?;
             self.aperture.SetCornerRadius(Vector2 {
                 X: radius - inset,
@@ -131,8 +132,9 @@ impl Layer {
         self.stencil.SetSize(size)?;
         self.surface.SetSourceSize(size)?;
         self.mask.SetSize(size)?;
-        self.body.SetSize(size)?;
-        self.sprite.SetSize(size)
+        self.sprite.SetSize(size)?;
+        self.last = Some(next);
+        Ok(())
     }
 }
 
@@ -142,7 +144,7 @@ pub fn close() {
 
 pub fn resize(window: &tauri::WebviewWindow) {
     LAYER.with(|layer| {
-        if let Some(view) = layer.borrow().as_ref() {
+        if let Some(view) = layer.borrow_mut().as_mut() {
             let _ = view.size(window);
         }
     });
@@ -179,7 +181,11 @@ pub fn set_glass(
 fn apply(window: &tauri::WebviewWindow, enabled: bool) -> bool {
     LAYER.with(|layer| {
         let mut current = layer.borrow_mut();
-        if enabled && current.is_none() {
+        if !enabled {
+            current.take();
+            return false;
+        }
+        if current.is_none() {
             let Ok(hwnd) = window.hwnd() else {
                 return false;
             };
@@ -191,11 +197,15 @@ fn apply(window: &tauri::WebviewWindow, enabled: bool) -> bool {
                 }
             }
         }
-        let Some(view) = current.as_ref() else {
-            return false;
-        };
-        let visible = enabled && view.size(window).is_ok();
-        view.sprite.SetIsVisible(visible).is_ok() && visible
+        if current
+            .as_mut()
+            .is_some_and(|layer| layer.size(window).is_ok())
+        {
+            true
+        } else {
+            current.take();
+            false
+        }
     })
 }
 

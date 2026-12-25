@@ -6,10 +6,12 @@ import { Market } from './market'
 import { PluginOptions, SettingsButton } from './plugin-settings'
 
 const catalog = {
+  palette: ['生成色卡','Palette','预览后可复制或保存 PNG，色块仅标注色号','Palette HEX PNG'],
+  table: ['提取表格','Table2','复制后粘贴到表格软件，核对数字与空单元格','Excel TSV'],
   recognition: ['文字、手写与二维码识别', 'ScanText', '拖动选择高亮文字，按 Ctrl+C 复制', 'OCR QR F2'],
   translate: ['选区翻译', 'Languages', '翻译需要启用 Agent 并下载本机模型'],
   redact: ['智能脱敏', 'Layers', '单击切换遮挡区域，确认前请检查遗漏'],
-  stitch: ['图片拼接', 'GalleryVerticalEnd', '在历史中选择多张图片'],
+  stitch: ['图片拼接', 'GalleryVerticalEnd', '在截图历史中调序、预览并导出'],
   selection: ['选区处理', 'ScanText', '遮挡后的选区图片'],
   handwriting: ['画笔手写识别', 'Pencil', '识别后提示', 'F2'],
   ocr: ['图片文字识别', 'ScanText', '拖动选择高亮文字，按 Ctrl+C 复制', 'OCR'],

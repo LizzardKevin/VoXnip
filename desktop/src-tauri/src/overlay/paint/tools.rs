@@ -19,6 +19,15 @@ fn readable_accent(accent: u32, dark: bool) -> u32 {
 }
 
 impl Palette<'_> {
+    pub(in crate::overlay) fn swap_hint(&mut self, r: Area, saved: &mut [u32]) {
+        let w = r.width as usize;
+        for (y, background) in (r.y..r.bottom()).zip(saved.chunks_exact_mut(w)) {
+            let i = self.index(r.x, y);
+            self.pixels[i..i + w].swap_with_slice(background);
+        }
+        self.damage.add(r);
+    }
+
     pub fn tools(
         &mut self,
         panels: &[Panel],
@@ -43,12 +52,24 @@ impl Palette<'_> {
             } else {
                 radius
             };
-            self.panel(r, radius, screen, options);
+            if self.previous_hover.is_none() {
+                self.panel(r, radius, screen, options);
+            }
             for item in &panel.items {
                 let b = item.rect;
+                if let Some(old) = self.previous_hover {
+                    if Some(item.cmd) != old && Some(item.cmd) != hover {
+                        continue;
+                    }
+                    self.lenses
+                        .as_mut()
+                        .unwrap()
+                        .restore_button(self.pixels, self.bounds, r, b);
+                    self.damage.add(b);
+                }
                 let center = b.center();
                 let over = hover == Some(item.cmd) && item.enabled;
-                if item.line {
+                if item.line && self.previous_hover.is_none() {
                     self.rect(
                         Area::new(b.x - px(6), b.y + px(6), px(1), b.height - px(12)),
                         ink,
@@ -71,8 +92,12 @@ impl Palette<'_> {
                             accent
                         };
                         self.lens(b, radius, screen, options.dark, Finish::Accent(fill));
+                        if over {
+                            self.highlight(b, radius, screen);
+                        }
                     } else if over {
                         self.lens(b, px(13), screen, options.dark, Finish::Hover);
+                        self.highlight(b, px(13), screen);
                     }
                 } else if primary_action {
                     self.rounded(b, px(11), accent, 256);
@@ -346,6 +371,18 @@ impl Palette<'_> {
             .work
             .inset(px(3))
             .fit(around.center().0 - px(w) / 2, y, px(w), h);
+        // Labels are composited later. Never restore an unfinished label
+        // or a region a hovering control can change underneath this hint.
+        if self.retain_hint
+            && self
+                .labels
+                .iter()
+                .all(|l| l.area.intersection(rect).is_none())
+        {
+            if let Some(lenses) = &mut self.lenses {
+                lenses.keep_hint(self.pixels, self.bounds, rect);
+            }
+        }
         self.rounded(rect, px(9), 0x101720, 244);
         self.label(rect.inset(px(3)), message, px(13), 0xf5f8fe);
     }

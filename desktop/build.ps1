@@ -1,6 +1,5 @@
 #requires -Version 7.3
 param(
-    [switch]$Portable,
     [switch]$OfficialPlugins,
     [string]$OutputDirectory
 )
@@ -8,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
 $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
-$components = [ordered]@{recognition='Recognition';translate='Translate';redact='Redact';stitch='Stitch';qwen='Agent-llama3'}
+$components = Get-Content -LiteralPath "$PSScriptRoot/official-plugins.json" -Raw -Encoding utf8 | ConvertFrom-Json -AsHashtable
 $keyFile = Join-Path $env:LOCALAPPDATA 'VoXnip/Signing/voxnip-release-1.dpapi'
 Push-Location $root
 try {
@@ -34,52 +33,41 @@ try {
     if ((Get-Item -LiteralPath $notices).Length -eq 0) { throw '第三方许可声明为空。' }
     Add-Content -LiteralPath $notices -Value ([Environment]::NewLine + (Get-Content -LiteralPath desktop/dist/UI-LICENSES.txt -Raw)) -Encoding utf8NoBOM
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'desktop/src-tauri/target' }
-    $options = @()
-    if ($Portable) {
-        if ($env:TAURI_CONFIG) { throw '打包前请先取消当前构建的临时 Tauri 配置。' }
-        $options = @('--features', 'portable')
-    }
-    cargo build --manifest-path desktop/src-tauri/Cargo.toml --target-dir $target --release --locked @options
+    if ($env:TAURI_CONFIG) { throw '打包前请先取消当前构建的临时 Tauri 配置。' }
+    cargo build --manifest-path desktop/src-tauri/Cargo.toml --target-dir $target --release --locked
     $binary = Get-Item -LiteralPath (Join-Path $target 'release/voxnip.exe')
-    if (!$OutputDirectory) { $OutputDirectory = if ($Portable) { 'artifacts' } else { 'artifacts/M2' } }
+    if (!$OutputDirectory) { $OutputDirectory = 'artifacts/portable' }
     $out = New-Item -ItemType Directory -Path $OutputDirectory -Force
-    if ($Portable) {
-        # Package only the build output and notices. Never archive an existing user profile.
-        $bytes = [IO.File]::ReadAllBytes($binary.FullName)
-        if (![Text.Encoding]::ASCII.GetString($bytes).Contains('VoXnip update v1: portable')) {
-            throw '便携包混入了其他构建。请使用独立目标目录重新打包。'
-        }
-        $pe = [BitConverter]::ToInt32($bytes, 0x3c)
-        if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw '便携包需要 Windows x64 构建。' }
-        $name = "VoXnip-$($binary.VersionInfo.ProductVersion)-windows-x64-portable"
-        $zip = Join-Path $out "$name.zip"
-        $temporary = "$zip.$PID.tmp"
-        $archive = [IO.Compression.ZipFile]::Open($temporary, 'Create')
-        try {
-            $stream = $archive.CreateEntry('VoXnip/VoXnip.exe', 'SmallestSize').Open()
-            try { $stream.Write($bytes) } finally { $stream.Dispose() }
-            $files = [ordered]@{
-                '使用说明.txt' = 'desktop/portable.txt'
-                'LICENSE.txt' = 'LICENSE'
-                'UI-LICENSES.txt' = 'desktop/dist/UI-LICENSES.txt'
-                'THIRD-PARTY-NOTICES.txt' = $notices
-            }
-            foreach ($file in $files.GetEnumerator()) {
-                $source = (Get-Item -LiteralPath $file.Value).FullName
-                $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-                    $archive, $source, "VoXnip/$($file.Key)", 'SmallestSize')
-            }
-        } finally {
-            $archive.Dispose()
-        }
-        [IO.File]::Move($temporary, $zip, $true)
-        Get-FileHash -LiteralPath $zip
-    } else {
-        $exe = Join-Path $out 'VoXnip.exe'
-        Copy-Item -LiteralPath $binary.FullName -Destination $exe
-        Copy-Item -LiteralPath 'desktop/dist/UI-LICENSES.txt', $notices -Destination $out
-        Get-FileHash -LiteralPath $exe
+    # Package only the build output and notices. Never archive an existing user profile.
+    $bytes = [IO.File]::ReadAllBytes($binary.FullName)
+    if (![Text.Encoding]::ASCII.GetString($bytes).Contains('VoXnip update v1: portable')) {
+        throw '便携包混入了其他构建。请使用独立目标目录重新打包。'
     }
+    $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+    if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw '便携包需要 Windows x64 构建。' }
+    $name = "VoXnip-$($binary.VersionInfo.ProductVersion)-windows-x64-portable"
+    $zip = Join-Path $out "$name.zip"
+    $temporary = "$zip.$PID.tmp"
+    $archive = [IO.Compression.ZipFile]::Open($temporary, 'Create')
+    try {
+        $stream = $archive.CreateEntry('VoXnip/VoXnip.exe', 'SmallestSize').Open()
+        try { $stream.Write($bytes) } finally { $stream.Dispose() }
+        $files = [ordered]@{
+            '使用说明.txt' = 'desktop/portable.txt'
+            'LICENSE.txt' = 'LICENSE'
+            'UI-LICENSES.txt' = 'desktop/dist/UI-LICENSES.txt'
+            'THIRD-PARTY-NOTICES.txt' = $notices
+        }
+        foreach ($file in $files.GetEnumerator()) {
+            $source = (Get-Item -LiteralPath $file.Value).FullName
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $source, "VoXnip/$($file.Key)", 'SmallestSize')
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    [IO.File]::Move($temporary, $zip, $true)
+    Get-FileHash -LiteralPath $zip
     # Public builds only need the pinned publisher public key. Signing is an
     # explicit local publisher action, never part of the ordinary app build.
     if ($OfficialPlugins) {

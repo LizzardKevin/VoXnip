@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { I, Toggle, useHub } from '../../prototype/settings'
+import { I, useHub } from '../../prototype/settings'
+import { Toggle } from './lenses'
 import { Row, Section, WindowToggle } from './controls'
 import { ToolKeys } from './annotation'
 import { invoke, windowOp } from './preferences'
@@ -17,6 +18,7 @@ export function useShortcutRecorder({ config, t, notify, update }) {
     return () => window.removeEventListener('blur', blur)
   }, [])
   function edit(i) {
+    if (i < 0 && !activeChannel.current) return
     setRecord(i)
     activeChannel.current = null
     if (i < 0) {

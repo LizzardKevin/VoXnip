@@ -21,7 +21,10 @@ use std::{
 
 fn install(dir: &Path) {
     let profile = crate::component_file::root().unwrap();
-    assert_eq!(profile, dir.join("runtime/VoXnip"));
+    assert_eq!(
+        profile.canonicalize().unwrap(),
+        dir.join("Data").canonicalize().unwrap()
+    );
     let packs = PathBuf::from(std::env::var_os("VOXNIP_TEST_PACKS").unwrap());
     let catalog = voxnip_plugin_host::Catalog::new(
         profile.join("plugins"),
@@ -29,21 +32,10 @@ fn install(dir: &Path) {
         env!("CARGO_PKG_VERSION"),
     )
     .unwrap();
-    for name in [
-        "Recognition",
-        "Redact",
-        "Stitch",
-        "Translate",
-        "Agent-llama3",
-    ] {
-        let path = packs.join(format!(
-            "VoXnip-{name}-{}-windows-x64.vxplugin",
-            match name {
-                "Agent-llama3" => env!("AGENT_VERSION"),
-                "Translate" => env!("TRANSLATE_VERSION"),
-                _ => env!("CARGO_PKG_VERSION"),
-            }
-        ));
+    let index: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../../../../../official-plugins.json")).unwrap();
+    for id in index.keys() {
+        let path = packs.join(plugins::distribution::asset_name(id).unwrap());
         let preview = catalog.inspect(&path, None).unwrap();
         assert!(preview.info.signed && preview.info.official && !preview.info.development);
         assert!(
@@ -53,7 +45,7 @@ fn install(dir: &Path) {
                 .active
         );
     }
-    assert_eq!(plugins::installed().len(), 5);
+    assert_eq!(plugins::installed().len(), index.len());
     for kind in [
         Kind::Ocr,
         Kind::Qr,
@@ -61,6 +53,8 @@ fn install(dir: &Path) {
         Kind::Translate,
         Kind::Redact,
         Kind::Stitch,
+        Kind::Table,
+        Kind::Palette,
         Kind::Compact,
     ] {
         assert!(plugins::available(kind));
@@ -141,6 +135,7 @@ fn run(s: &mut Scene<'_>, frame: &mut Frame, kind: Kind) -> Outcome {
         frame.final_image(&s.board, crop).unwrap(),
         vec!["VoXnip".into()],
         s.translation_pair(),
+        &s.options.lang,
     )
     .unwrap();
     let start = Instant::now();
@@ -157,7 +152,7 @@ fn run(s: &mut Scene<'_>, frame: &mut Frame, kind: Kind) -> Outcome {
 }
 
 #[test]
-#[ignore = "requires VOXNIP_TEST_PACKS, VOXNIP_TEST_ACTIONS, isolated LOCALAPPDATA, licensed Agent and models"]
+#[ignore = "requires VOXNIP_TEST_PACKS, VOXNIP_TEST_ACTIONS, a disposable portable folder, licensed Agent and models"]
 fn signed_selection_packages() {
     let dir = PathBuf::from(std::env::var_os("VOXNIP_TEST_ACTIONS").unwrap());
     install(&dir);
@@ -171,7 +166,8 @@ fn signed_selection_packages() {
         .unwrap()
     };
     plugins::configure_plugin("org.voxnip.stitch".into(), Default::default()).unwrap();
-    let bytes = image::stitch(&[color(0xffff0000), color(0xff0000ff)]).unwrap();
+    let bytes =
+        image::combine(&[color(0xffff0000), color(0xff0000ff)], Default::default()).unwrap();
     let mut reader = png::Decoder::new(std::io::Cursor::new(&bytes))
         .read_info()
         .unwrap();
@@ -196,7 +192,7 @@ fn signed_selection_packages() {
         if layout == "grid" {
             images.push(color(0xff00ff00));
         }
-        let result = image::stitch(&images).unwrap();
+        let result = image::combine(&images, Default::default()).unwrap();
         let mut reader = png::Decoder::new(std::io::Cursor::new(&result))
             .read_info()
             .unwrap();
@@ -369,7 +365,7 @@ fn signed_selection_packages() {
                 };
                 let reply = image::process(
                     Kind::Translate,
-                    image::SelectionInput::Pixels(&png),
+                    image::SelectionInput::Pixels(&png, "zh"),
                     size,
                     &std::sync::atomic::AtomicBool::new(false),
                     &[],
@@ -396,11 +392,14 @@ fn signed_selection_packages() {
 }
 
 #[test]
-#[ignore = "requires VOXNIP_TEST_ACTIONS, an isolated LOCALAPPDATA and the reviewed dimensions example"]
+#[ignore = "requires VOXNIP_TEST_ACTIONS, a disposable portable folder and the reviewed dimensions example"]
 fn community_selection_example() {
     let dir = PathBuf::from(std::env::var_os("VOXNIP_TEST_ACTIONS").unwrap());
     let profile = crate::component_file::root().unwrap();
-    assert_eq!(profile, dir.join("example/VoXnip"));
+    assert_eq!(
+        profile.parent().unwrap().canonicalize().unwrap(),
+        dir.canonicalize().unwrap()
+    );
     let file = dir.join("dimensions.vxplugin");
     let catalog =
         voxnip_plugin_host::Catalog::new(profile.join("plugins"), None, env!("CARGO_PKG_VERSION"))
@@ -442,4 +441,90 @@ fn community_selection_example() {
         assert!(s.panels[0].items.iter().any(|b| b.cmd == Cmd::Scroll));
         assert!(!s.panels[0].items.iter().any(|b| b.cmd == Cmd::Extras));
     });
+}
+
+#[test]
+fn table_copy_preserves_blank_columns_and_image_preview_stays_out_of_export() {
+    with_scene(|s| {
+        let tsv = "\tItem\t\tCost\t\r\n\tBlue Pen\t\t12\t\r\n\t\t\t\t";
+        s.show_processed(Outcome::Text(tsv.into()), None);
+        assert_eq!(s.text_for_copy(), tsv);
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
+    });
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        let (mut frame, _) = fixture(s.bounds());
+        let before = frame.final_image(&s.board, crop).unwrap();
+        let mut result = card(crop, &[]);
+        result.pixels.fill(0xffbde5f4);
+        s.show_processed(Outcome::Png(result), None);
+        let mut display = vec![0xff333333; 1920 * 1080];
+        s.draw(&mut Palette::new(&mut display, 1920, 1080), |_| 0);
+        let p = crop.center();
+        assert_eq!(display[(p.1 * 1920 + p.0) as usize], 0xffbde5f4);
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyProcessed);
+        s.preselect(VK_C, true).unwrap();
+        assert_eq!(s.key_up(VK_C), Next::CopyProcessed);
+        assert_eq!(s.escape(), Next::Stay);
+        assert!(s.processed_image().is_none());
+        assert!(before.pixels == frame.final_image(&s.board, crop).unwrap().pixels);
+    });
+}
+
+#[test]
+#[ignore = "requires signed official packages, English Windows OCR and a clean portable test folder"]
+fn signed_workflow_tools() {
+    let dir = PathBuf::from(std::env::var_os("VOXNIP_TEST_ACTIONS").unwrap());
+    fs::create_dir(dir.join("Data")).unwrap();
+    install(&dir);
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        let (mut frame, _) = fixture(s.bounds());
+        let mut source = card(crop, &[]);
+        source.pixels[..(crop.width * 130) as usize].fill(0xff000000);
+        frame.place_pin(crop, &source);
+        let result = run(s, &mut frame, Kind::Palette);
+        s.show_processed(result, None);
+        let palette = s.processed_image().unwrap();
+        assert_eq!((palette.width, palette.height), (1800, 1080));
+        fs::write(dir.join("palette.png"), palette.png().unwrap()).unwrap();
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyProcessed);
+        s.escape();
+        assert!(frame.final_image(&s.board, crop).unwrap().pixels == source.pixels);
+    });
+    with_scene(|s| {
+        let crop = s.board.crop().unwrap();
+        let (mut frame, _) = fixture(s.bounds());
+        let mut table = card(crop, &["Item", "Blue", "Book"]);
+        let mut doc = Doc::default();
+        doc.fix_crop(crop.into());
+        for (i, t) in ["Cost", "12", "24"].iter().enumerate() {
+            let mut m = Mark::new(
+                Tool::Text,
+                crop.pos().offset(390, 24 + 72 * i as i32).into(),
+                &Style {
+                    color: 0,
+                    font: 38,
+                    bold: false,
+                    face: "Arial".into(),
+                    ..Default::default()
+                },
+                0,
+            );
+            m.text = t.to_string();
+            assert!(doc.add(m));
+        }
+        assert!(doc.render(&mut table.pixels, crop.into(), None, None));
+        frame.place_pin(crop, &table);
+        let result = run(s, &mut frame, Kind::Table);
+        s.show_processed(result, None);
+        let out = s.text_for_copy();
+        assert!(
+            out.contains("\t12") && out.contains("\t24") && out.lines().count() == 3,
+            "{out:?}"
+        );
+        assert_eq!(s.command(Cmd::Done).unwrap(), Next::CopyText);
+        fs::write(dir.join("results.tsv"), out).unwrap();
+    });
+    plugins::shutdown();
 }

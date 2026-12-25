@@ -32,6 +32,7 @@ use crate::{
     markup::{Doc, HistoryPoint, Mark, Tool},
 };
 use std::time::{Duration, Instant};
+pub(super) use view::ToolbarState;
 pub(super) const POLL: Duration = Duration::from_millis(40);
 const NOTICE: Duration = Duration::from_millis(2600);
 const TIP: Duration = Duration::from_millis(400);
@@ -48,6 +49,7 @@ pub enum Next {
     Cancel,
     Done,
     CopyOnly,
+    CopyProcessed,
     Save,
     Pin,
     Color,
@@ -157,6 +159,7 @@ pub struct Scene<'a> {
     playback: Option<playback::Player>,
     pub working: Option<&'static str>,
     panels: Vec<Panel>,
+    layout_id: u64,
     drag: Drag,
     ring: Option<ring::Ring>,
     pub(super) picker: Option<super::picker::Picker>,
@@ -228,8 +231,10 @@ impl<'a> Scene<'a> {
                 plugins: [
                     crate::plugins::Kind::Ocr,
                     crate::plugins::Kind::Qr,
+                    crate::plugins::Kind::Table,
                     crate::plugins::Kind::Translate,
                     crate::plugins::Kind::Redact,
+                    crate::plugins::Kind::Palette,
                     crate::plugins::Kind::Selection,
                     crate::plugins::Kind::Scroll,
                     crate::plugins::Kind::Compact,
@@ -254,6 +259,7 @@ impl<'a> Scene<'a> {
             playback: None,
             working: None,
             panels: vec![],
+            layout_id: 0,
             drag: Drag::Idle,
             ring: None,
             picker: None,
@@ -338,6 +344,7 @@ impl<'a> Scene<'a> {
     fn reflow(&mut self) {
         self.ui.reviewing = self.review.is_some();
         self.ui.processing = self.processing.as_ref().map(processing::Preview::action);
+        self.ui.has_processed_image = self.processed_image().is_some();
         self.ui.recognized &= self.ui.reviewing;
         self.ui.has_selection = self.selected_text().is_some();
         self.ui.copy_text = self.ui.recognized || self.ui.has_selection;
@@ -346,6 +353,8 @@ impl<'a> Scene<'a> {
         self.ui.recording = self.assist.recording();
         self.ui.busy = self.assist.busy();
         self.panels = self.ui.layout(&self.board, self.options, self.screen);
+        static LAYOUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.layout_id = LAYOUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.align_note();
         self.history_buttons();
         self.hover = self.at_button(self.pointer).map(|b| b.cmd);

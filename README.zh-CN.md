@@ -1,6 +1,8 @@
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
-> 0.1.0 用户在「常规与外观」点击「检查更新」，提示就绪后从托盘退出并重新打开。插件单独更新。
+> 0.1.2 稳定版已发布。支持[提取表格、生成色卡和拼接预览](plugins/README.md)。[玻璃性能复测](docs/glass-performance.md)
+
+> 使用 0.1.0 或 0.1.1 便携版时，在「常规与外观」点「检查更新」。提示就绪后从托盘退出，稍候重新打开原目录的程序。只关设置窗口不会更新。插件在市场单独更新。
 >
 > 本地版首次点击「下载模型」或「使用模型」时才弹出确认。点「分析选区」直接分析。新版选区翻译支持临时切换语言、自动翻译英日混排，也可从 OCR 中只翻译所选文字。
 
@@ -15,14 +17,14 @@
 
 现在新的工作流中，语音输入已经陆续成为默认配置，所以我在尝试将语音转写功能融入到这个框架之中。同时windows原生截图工具不够好用，导致相当一部分人挂着微信的一大原因竟然是要用微信的截图工具？而微信的截图工具也不尽如人意，经常出现笔画被移动，甚至批注很多后突然退出截图导致批注丢失的情况。截语希望一次性解决这些问题，轻量化挂在后台，有漂亮的工具界面，实用的功能，以及插件和小参数模型的加入能给提供未来拓展的可能性，成为一站式截图工具。
 
-**0.1.1 · Windows 11 x64 · 便携版**　无需登录，普通用户权限即可使用。设置界面需要 Microsoft Edge WebView2。
+**0.1.2 · Windows 11 x64 · 便携版**　无需登录，普通用户权限即可使用。设置界面需要 Microsoft Edge WebView2。
 
 | 下载 | 适用场景 |
 | --- | --- |
-| [基础版 ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.1/VoXnip-0.1.1-windows-x64-portable.zip) · 约 4 MB | 框选、标注、复制、保存、贴图和回放。无需插件或模型。 |
-| [带 Agent 版 ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.1/VoXnip-0.1.1-windows-x64-portable-with-Agent.zip) · 约 52 MB | 在此基础上尝试本地文字和看图功能。签名 Agent 已启用，首次推理前另下载约 3.41 GB 模型。 |
+| [基础版 ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.2/VoXnip-0.1.2-windows-x64-portable.zip) · 约 3.2 MB | 框选、标注、复制、保存、贴图和回放。无需插件或模型。 |
+| [带 Agent 版 ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.2/VoXnip-0.1.2-windows-x64-portable-with-Agent.zip) · 约 51 MB | 在此基础上尝试本地文字和看图功能。签名 Agent 已启用，首次推理前另下载约 3.41 GB 模型。 |
 
-完整解压到新的可写目录，双击 `VoXnip.exe`。使用带 Agent 版时，请保留随包的 `Data` 文件夹。语音转写和其他插件功能都按需单独安装。[版本说明](docs/release-0.1.1.md) · [开发日志](CHANGELOG.md)
+完整解压到新的可写目录，双击 `VoXnip.exe`。使用带 Agent 版时，请保留随包的 `Data` 文件夹。语音转写和其他插件功能都按需单独安装。[版本说明](docs/release-0.1.2.md) · [开发日志](CHANGELOG.md)
 
 ## 01 · 最基础的截图批注功能
 
@@ -98,7 +100,7 @@
 
 长截图、增强贴图、回放和实况导出已内置。按住鼠标中键可快速选工具或颜色。默认保留最近 50 张成图。若改为保存原图与批注，会保留遮挡前的内容。
 
-在「插件 → 官方插件市场」按需安装 Agent、综合识别（手写、图片文字和二维码）、选区翻译、智能脱敏和图片拼接。语音组件单独安装。 [插件格式与来源核对](plugins/README.md)
+在「插件 → 官方插件市场」按需安装 Agent、综合识别（手写、图片文字和二维码）、选区翻译、智能脱敏、图片拼接、提取表格和生成色卡。语音组件单独安装。 [插件格式与来源核对](plugins/README.md)
 
 ![选中骑行号码 PELICAN 2048 后，右下角的按钮变为复制文本](docs/media/ocr.gif)
 <details>
@@ -108,7 +110,7 @@
 
 </details>
 
-从 0.1.0 升级后，如需新版专业词库，请在插件市场点开 Agent 单独更新。
+主程序更新会保留插件设置。打开官方插件市场，点已安装的项目即可检查插件版本。
 
 ## 常用操作
 

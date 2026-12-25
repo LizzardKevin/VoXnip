@@ -3,12 +3,12 @@
 //! smaller rounded aperture before blurring pulls edge colours inward.
 //! Normalising by the blurred mask keeps brightness constant on a flat field.
 use windows::Win32::Graphics::Direct2D::{
-    CLSID_D2D1ColorMatrix, CLSID_D2D1Composite, CLSID_D2D1GaussianBlur, CLSID_D2D1Saturation,
+    CLSID_D2D1ColorMatrix, CLSID_D2D1Composite, CLSID_D2D1GaussianBlur,
     Common::{
         D2D1_BORDER_MODE_HARD, D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED,
         D2D1_COMPOSITE_MODE_SOURCE_IN,
     },
-    D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED,
+    D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED,
 };
 use windows::{
     core::{h, implement, Interface, Result, GUID, HSTRING, PCWSTR},
@@ -28,13 +28,11 @@ use windows::{
         Compositor,
     },
 };
-// Fractions of the window radius scale both passes with the monitor DPI.
-// Keep the rim within the blurred aperture's tail, even on curved corners.
-// Normalising an empty mask would leave a dark line along the outside.
-pub(super) const APERTURE_INSET: f32 = 0.50;
-const RIM_SIGMA: f32 = 0.23;
-const BODY_SIGMA: f32 = 0.25;
-const FEATHER_SIGMA: f32 = 0.10;
+// One rounded aperture pulls light towards the rim. Leave enough alpha
+// outside the aperture to normalize channels without dark fringe bands.
+pub(super) const APERTURE_INSET: f32 = 0.27;
+const SIGMA: f32 = 0.17;
+const SATURATION: f32 = 1.44;
 
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
 struct Effect {
@@ -89,8 +87,7 @@ fn blur(source: IGraphicsEffectSource, sigma: f32) -> Result<IGraphicsEffectSour
         inputs: vec![source],
         values: vec![
             PropertyValue::CreateSingle(sigma)?.cast()?,
-            PropertyValue::CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED.0 as u32)?
-                .cast()?,
+            PropertyValue::CreateUInt32(D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED.0 as u32)?.cast()?,
             PropertyValue::CreateUInt32(D2D1_BORDER_MODE_HARD.0 as u32)?.cast()?,
         ],
     }
@@ -109,53 +106,70 @@ fn source_in(
     .into())
 }
 
-pub(super) fn brushes(
+fn color_matrix(s: f32) -> [f32; 20] {
+    let [r, g, b] = [0.2126, 0.7152, 0.0722].map(|c| c * (1. - s));
+    // Direct2D normalizes the premultiplied channels before this matrix.
+    // Restore full coverage and adjust chroma in the same pass, after
+    // filtering, so adjacent saturated colors do not clip before mixing.
+    [
+        s + r,
+        r,
+        r,
+        0.,
+        g,
+        s + g,
+        g,
+        0.,
+        b,
+        b,
+        s + b,
+        0.,
+        0.,
+        0.,
+        0.,
+        0.,
+        0.,
+        0.,
+        0.,
+        1.,
+    ]
+}
+
+pub(super) fn brush(
     compositor: &Compositor,
     surface: &CompositionVisualSurface,
     radius: f32,
-) -> Result<(CompositionEffectBrush, CompositionEffectBrush)> {
-    let color: IGraphicsEffectSource = Effect {
-        id: CLSID_D2D1Saturation,
-        inputs: vec![CompositionEffectSourceParameter::Create(h!("Desktop"))?.cast()?],
-        values: vec![PropertyValue::CreateSingle(1.56)?.cast()?],
-    }
-    .into();
-    // A tighter kernel keeps the bent image legible only in the bevel.
-    // The same inset aperture feathers the transition to the reading area.
-    let aperture: IGraphicsEffectSource =
-        CompositionEffectSourceParameter::Create(h!("Mask"))?.cast()?;
-    let cut = source_in(aperture.clone(), color.clone())?;
-    let bend = blur(cut, radius * RIM_SIGMA)?;
-    // In premultiplied mode Direct2D divides RGB by alpha before applying
-    // this matrix. Keep that colour and replace the varying coverage with 1.
-    let rim: IGraphicsEffectSource = Effect {
+) -> Result<CompositionEffectBrush> {
+    let desktop = CompositionEffectSourceParameter::Create(h!("Desktop"))?.cast()?;
+    let mask = CompositionEffectSourceParameter::Create(h!("Mask"))?.cast()?;
+    let filtered = blur(source_in(mask, desktop)?, radius * SIGMA)?;
+    let effect: IGraphicsEffect = Effect {
         id: CLSID_D2D1ColorMatrix,
-        inputs: vec![bend],
+        inputs: vec![filtered],
         values: vec![
-            PropertyValue::CreateSingleArray(&[
-                1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 1.,
-            ])?
-            .cast()?,
+            PropertyValue::CreateSingleArray(&color_matrix(SATURATION))?.cast()?,
             PropertyValue::CreateUInt32(D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED.0 as u32)?
                 .cast()?,
             PropertyValue::CreateBoolean(true)?.cast()?,
         ],
     }
     .into();
-    let body = source_in(
-        blur(aperture, radius * FEATHER_SIGMA)?,
-        blur(color, radius * BODY_SIGMA)?,
+    let brush = compositor.CreateEffectFactory(&effect)?.CreateBrush()?;
+    brush.SetSourceParameter(h!("Desktop"), &compositor.CreateHostBackdropBrush()?)?;
+    brush.SetSourceParameter(
+        h!("Mask"),
+        &compositor.CreateSurfaceBrushWithSurface(surface)?,
     )?;
-    // Windows Composition needs a separate effect factory per host backdrop.
-    let make = |source: IGraphicsEffectSource| -> Result<CompositionEffectBrush> {
-        let effect: IGraphicsEffect = source.cast()?;
-        let brush = compositor.CreateEffectFactory(&effect)?.CreateBrush()?;
-        brush.SetSourceParameter(h!("Desktop"), &compositor.CreateHostBackdropBrush()?)?;
-        brush.SetSourceParameter(
-            h!("Mask"),
-            &compositor.CreateSurfaceBrushWithSurface(surface)?,
-        )?;
-        Ok(brush)
-    };
-    Ok((make(rim)?, make(body)?))
+    Ok(brush)
+}
+
+#[test]
+fn color_adjustment_keeps_neutrals_balanced_and_coverage_opaque() {
+    let m = color_matrix(SATURATION);
+    for c in 0..3 {
+        assert!((m[c] + m[4 + c] + m[8 + c] - 1.).abs() < 1e-6);
+        assert_eq!(m[12 + c], 0.);
+        assert_eq!(m[16 + c], 0.);
+    }
+    assert_eq!([m[3], m[7], m[11], m[15], m[19]], [0., 0., 0., 0., 1.]);
 }

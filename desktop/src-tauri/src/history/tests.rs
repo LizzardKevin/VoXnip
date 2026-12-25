@@ -196,7 +196,7 @@ fn flat_capture_can_be_annotated_and_reopened_without_mutating_the_source() {
     annotate_again(&store, id);
 }
 
-#[cfg(all(feature = "portable", not(feature = "acceptance")))]
+#[cfg(not(feature = "acceptance"))]
 #[test]
 #[ignore = "Set VOXNIP_TEST_STITCH_PACKAGE to the signed package and run this test alone in a clean portable target"]
 fn signed_stitch_history_edit_roundtrip() {
@@ -225,7 +225,25 @@ fn signed_stitch_history_edit_roundtrip() {
     let red = store
         .save(&Rendered(image(0xffff0000)), None, None)
         .unwrap();
-    let (combined, png) = stitch(&store, &[blue, red]).unwrap();
+    let images = collect_images(&store, &[blue, red]).unwrap();
+    let row = plugins::image::combine(
+        &images,
+        [
+            ("layout".into(), "horizontal".into()),
+            ("gap".into(), "0".into()),
+        ]
+        .into(),
+    )
+    .unwrap();
+    let preview = decode(&row).unwrap();
+    assert_eq!((preview.width, preview.height), (160, 64));
+    assert_eq!(
+        (preview.pixels[0], preview.pixels[80]),
+        (0xff0000ff, 0xffff0000)
+    );
+    assert!(plugins::image::combine(&images, [("gap".into(), "1234".into())].into()).is_err());
+    let png = plugins::image::combine(&images, Default::default()).unwrap();
+    let combined = Rendered(decode(&png).unwrap());
     assert_eq!((combined.width, combined.height), (80, 136));
     assert_eq!(combined.pixels[0], 0xff0000ff);
     assert_eq!(combined.pixels[80 * 65], 0xffffffff);
@@ -233,4 +251,19 @@ fn signed_stitch_history_edit_roundtrip() {
     let id = store.save(&combined, None, Some(&png)).unwrap();
     annotate_again(&store, id);
     assert_eq!(store.list().unwrap().len(), 4);
+}
+
+#[test]
+fn stitch_preview_only_exports_the_current_order_and_ticket() {
+    let cache = StitchPreview::default();
+    *cache.0.lock().unwrap() = Some(Preview {
+        ticket: "new".into(),
+        ids: vec![8, 4],
+        ready: None,
+    });
+    assert!(cache.read("new", &[8, 4]).is_err());
+    cache.0.lock().unwrap().as_mut().unwrap().ready = Some(Arc::new(vec![42]));
+    assert!(cache.read("new", &[4, 8]).is_err());
+    assert!(cache.read("old", &[8, 4]).is_err());
+    assert_eq!(cache.read("new", &[8, 4]).unwrap().as_slice(), &[42]);
 }

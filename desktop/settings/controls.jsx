@@ -1,5 +1,6 @@
 import React from 'react'
-import { Diagram, I, Slider, Toggle, useHub } from '../../prototype/settings'
+import { Diagram, I, useHub } from '../../prototype/settings'
+import { Slider, Toggle } from './lenses'
 import { SearchScope, useMatches } from './search'
 
 export function Row({ label, mark, hint, children, stacked = false, keywords = [] }) {

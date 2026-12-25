@@ -290,8 +290,10 @@ fn windows_x64(bytes: &[u8], dll: bool) -> bool {
 
 pub fn original_protocol(capability: &str, format: u32) -> Result<(&'static str, &'static str)> {
     Ok(match capability {
-        "redact" | "selection" if format == 2 => ("selection-action/1", "selection.image"),
-        "stitch" if format == 2 => ("images-png/1", "history.images"),
+        "redact" | "selection" | "table" | "palette" | "scan" if format == 2 => {
+            ("selection-action/1", "selection.image")
+        }
+        "stitch" | "compare" if format == 2 => ("images-png/1", "history.images"),
         "handwriting" => ("strokes/1", "ink.strokes"),
         "ocr" if format == 2 => ("selection-png/2", "selection.image"),
         "ocr" | "qr" => ("selection-png/1", "selection.image"),

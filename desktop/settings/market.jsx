@@ -1,6 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react'
 import { I, useHub } from '../../prototype/settings'
-import { version as agentVersion } from '../../plugins/qwen/plugin.json'
 import { Section } from './controls'
 import { SettingsSheet } from './plugin-settings'
 import { useMatches } from './search'
@@ -11,7 +10,9 @@ const entries = {
   recognition: ['综合识别','ScanText','文字、手写与二维码识别','拖动选择高亮文字，按 Ctrl+C 复制','OCR QR'],
   translate: ['选区翻译','Languages','直接翻译截图或选中的文字','翻译需要启用 Agent 并下载本机模型'],
   redact: ['智能脱敏','Layers','识别并遮挡敏感信息','单击切换遮挡区域，确认前请检查遗漏'],
-  stitch: ['图片拼接','GalleryVerticalEnd','横向、纵向或网格拼接图片','在历史中选择多张图片']
+  table: ['提取表格','Table2','识别表格并保留行列','复制后粘贴到表格软件，核对数字与空单元格','Excel TSV'],
+  palette: ['生成色卡','Palette','从照片或设计稿生成 5 至 7 色的色卡','预览后可复制或保存 PNG，色块仅标注色号','Palette HEX PNG'],
+  stitch: ['图片拼接','GalleryVerticalEnd','横向、纵向或网格拼接图片','在截图历史中调序、预览并导出']
 }
 
 function Tile({id,installed,open}){
@@ -38,7 +39,8 @@ export function Market(){
   const installed=id=>plugins.find(p=>p.official&&p.id==='org.voxnip.'+id)
   const [name,icon,summary,hint]=entries[selected]||[]
   const current=installed(selected)
-  const upgrade=current && selected==='qwen' && agentVersion.localeCompare(current.version,'en',{numeric:true})>0
+  const latest=MARKET_VERSIONS[selected]
+  const upgrade=current && latest.localeCompare(current.version,'en',{numeric:true})>0
   function close(){
     if(progress!==null){invoke('cancel_plugin_fetch');return}
     problem('')
@@ -71,7 +73,7 @@ export function Market(){
         <strong>{t(summary)}</strong>
         <p>{t(hint)}</p>
         {error&&<p role="alert">{t(error)}</p>}
-        {current&&<b>{t('已安装')} · {current.version}{upgrade&&' → '+agentVersion}</b>}
+        {current&&<b>{t('已安装')} · {current.version}{upgrade&&' → '+latest}</b>}
         {current&&!upgrade?null:
         progress!==null?<><progress value={progress} max="100"/><button className="quiet" onClick={close}>{t('取消')}</button></>:
         <div className="market-actions">

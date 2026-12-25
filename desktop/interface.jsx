@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Context, I } from '../prototype/settings'
+import { Context } from '../prototype/settings'
+import { Glyph as I, icon } from './settings/glyph'
 import { invoke, windowOp, usePreferences } from './settings/preferences'
 import { Appearance, useAppearance } from './settings/appearance'
+import { LensFilters } from './settings/lenses'
+import { pressTiming } from './settings/glass'
 import { Shortcuts, useShortcutRecorder } from './settings/shortcuts'
 import { Capture } from './settings/capture'
 import { SearchField, SettingsPages, useSettingsSearch } from './settings/search'
@@ -13,11 +16,7 @@ import { PluginManager } from './settings/plugins'
 import { AgentSettings, isAgent } from './settings/agent'
 import { Tour } from './settings/tour'
 
-const logo = document.querySelector('#logo').innerHTML
-const icons = ICONS
-function icon(name, size) {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`
-}
+const logo = { __html: document.querySelector('#logo').innerHTML }
 
 const corePages = [
   ['SlidersHorizontal', '常规与外观', Appearance],
@@ -41,7 +40,7 @@ function Panel({ initial }) {
   const { config, t, notice, update, patch, notify, operate, afterSave } = prefs
   const shortcuts = useShortcutRecorder(prefs)
   const search = useSettingsSearch(shortcuts.record >= 0)
-  const { accent, theme, signal, label, surface, nativeGlass, glass, controls, resetPerformance } =
+  const { accent, theme, signal, label, surface, nativeGlass, glass, resetPerformance } =
     useAppearance(config)
   useEffect(() => {
     windowOp('show')
@@ -74,7 +73,7 @@ function Panel({ initial }) {
       value={{
         icon,
         t,
-        glass: glass && controls,
+        glass,
         theme,
         accent,
         api,
@@ -100,7 +99,7 @@ function Panel({ initial }) {
             data-size={config.size === 'compact' ? '紧凑' : '宽松'}
             data-motion={config.editor.motion}
             onKeyDown={remember}
-            style={{ '--lime': accent, '--signal': label, '--icon-accent': signal, '--accent': accent }}
+            style={{ '--lime': accent, '--signal': label, '--icon-accent': signal, '--accent': accent, '--press': pressTiming }}
           >
             {tour && (
               <Tour
@@ -112,6 +111,7 @@ function Panel({ initial }) {
             )}
             <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
               <defs>
+                {glass && <LensFilters />}
                 <linearGradient id="icon-split" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24">
                   <stop offset="50%" stopColor="var(--ink-icon)" />
                   <stop offset="50%" stopColor="var(--icon-accent)" />
@@ -120,7 +120,7 @@ function Panel({ initial }) {
             </svg>
             <aside className="side-rail">
               <div className="hub-name" onMouseDown={drag}>
-                <span className="symbol" dangerouslySetInnerHTML={{ __html: logo }} />
+                <span className="symbol" dangerouslySetInnerHTML={logo} />
               </div>
               <SearchField search={search} />
               <nav aria-label={t('设置分类')}>

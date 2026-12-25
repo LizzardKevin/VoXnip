@@ -135,3 +135,26 @@ pub(super) fn translated(source: &str, result: &str, language: &str) -> bool {
     let valid = |out: &str| protected(&input).eq(protected(out));
     valid(&output) || (language == "en" && valid(&quantities::english(source, &output)))
 }
+
+// An isolated ordinal such as "第三" can drift from its subject in prose.
+// Keep the opening noun phrase if the source gives us a clear boundary.
+pub(super) fn opening_topic(source: &str) -> Option<&str> {
+    let topic = source
+        .split(['的', '于', '，', '。', '；', '！', '？', '\n'])
+        .next()?;
+    let rank = topic.strip_prefix('第')?;
+    ((3..=16).contains(&topic.chars().count())
+        && rank.starts_with(|ch: char| {
+            ch.is_ascii_digit() || "零一二三四五六七八九十百千万两".contains(ch)
+        }))
+    .then_some(topic)
+}
+
+pub(super) fn qualifiers(source: &str, edited: &str) -> bool {
+    [
+        "几乎", "险些", "差点", "尚未", "并未", "没有", "不得", "禁止", "如果", "否则", "一旦",
+        "只有", "仅在", "除非", "可能", "也许", "大概",
+    ]
+    .into_iter()
+    .all(|term| source.matches(term).count() == edited.matches(term).count())
+}

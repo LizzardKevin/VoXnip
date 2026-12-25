@@ -1,0 +1,144 @@
+/* The input hit areas stay put. Only the pressed thumb samples the track,
+   using the small displacement fields in lenses.jsx. */
+#hub .kit-switch button,
+#hub .kit-switch button:hover,
+#hub .kit-range .lens-track {
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--dim) 19%, var(--well));
+  box-shadow:
+    inset 0 1px 2px var(--shade),
+    0 1px 1px var(--edge),
+    0 -1px 1px var(--shade);
+}
+#hub .kit-switch button,
+#hub .kit-switch button:hover {
+  width: 100%;
+  height: 100%;
+  transition: none;
+}
+#hub .kit-range {
+  position: relative;
+  height: 25px;
+  overflow: clip;
+  overflow-clip-margin: 20px;
+  border-radius: 9px;
+}
+/* While dragging, keep the track and readout on their own small surface.
+   Otherwise each new value repaints the entire transparent settings list. */
+#hub .range-control:has(.kit-range[data-held]) {
+  will-change: transform;
+  contain: layout;
+}
+#hub .range-control output {
+  font-variant-numeric: tabular-nums;
+}
+#hub .kit-range input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  touch-action: pan-y;
+  cursor: grab;
+}
+#hub .kit-range[data-held] input {
+  cursor: grabbing;
+}
+#hub .kit-switch button:focus-visible,
+#hub .kit-range:has(input:focus-visible) {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+#hub .kit-range .lens-track {
+  position: absolute;
+  inset: calc(50% - 4px) 0;
+  overflow: hidden;
+}
+#hub .lens-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(168deg, #ffffff52, transparent 63%, #00080f11), var(--accent);
+  box-shadow: inset 0 1px 1px #fff8, inset 0 -1px 2px #10293820;
+  pointer-events: none;
+  transform-origin: left;
+  transition: opacity 200ms, transform 220ms ease-out;
+}
+#hub .lens-thumb {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  transition: transform 400ms var(--press);
+}
+#hub .kit-range .lens-thumb {
+  transition: transform 220ms ease-out;
+}
+#hub [data-held] :is(.lens-fill, .lens-thumb) {
+  transition: none;
+}
+#hub .kit-switch {
+  --frost-width: 30px;
+  --frost-height: 18px;
+  --lens-width: 46px;
+  --lens-height: 29px;
+  --lens-filter: url(#switch-lens);
+}
+#hub .kit-range {
+  --frost-width: 33px;
+  --frost-height: 17px;
+  --lens-width: 61px;
+  --lens-height: 30px;
+  --lens-filter: url(#range-lens);
+}
+#hub .lens-thumb::before,
+#hub .lens-thumb::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 40px;
+  transition: transform 400ms var(--press), opacity 145ms;
+}
+#hub .lens-thumb::before {
+  width: var(--lens-width);
+  height: var(--lens-height);
+  transform: translate(-50%, -50%) scale(.6);
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 38% 14% at 32% 3%, #fffd, transparent),
+    radial-gradient(ellipse 36% 14% at 72% 100%, #c2eeffb3, transparent),
+    linear-gradient(150deg, #ffffff37, transparent 46%, #ffffff17);
+  box-shadow:
+    inset 0 1px 1px #ffffffb0,
+    inset -1px -1px 1px #cce5ffab,
+    inset 2px 0 2px #ffffff75,
+    inset 0 -3px 5px #0a193439,
+    0 1px 2px #14213844,
+    0 4px 10px -2px #0512244d;
+}
+#hub .lens-thumb::after {
+  width: var(--frost-width);
+  height: var(--frost-height);
+  transform: translate(-50%, -50%);
+  background: linear-gradient(165deg, white 35%, #f4f8fb 70%, #e3ebf1);
+  box-shadow:
+    inset 0 1px 1px #fff,
+    inset 0 -1px 1px #2030461f,
+    0 0 1px #0b1d2c80,
+    0 2px 4px -1px #09162a59;
+}
+#hub :is(.kit-switch button, .kit-range):hover .lens-thumb::after {
+  transform: translate(-50%, -50%) scale(1.04, 1.08);
+}
+#hub [data-held] .lens-thumb::before {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  backdrop-filter: var(--lens-filter) blur(.48px);
+}
+#hub :is(.kit-switch button, .kit-range)[data-held] .lens-thumb::after {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.4);
+}

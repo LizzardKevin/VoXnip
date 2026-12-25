@@ -10,8 +10,19 @@ use windows::{
 };
 
 pub fn read_image(image: Image) -> std::result::Result<Value, &'static str> {
+    let settings = std::env::var("VOXNIP_PLUGIN_SETTINGS")
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let language = settings
+        .as_ref()
+        .and_then(|s| s["language"].as_str())
+        .unwrap_or("auto");
+    read_language(image, language)
+}
+
+pub fn read_language(image: Image, language: &str) -> std::result::Result<Value, &'static str> {
     unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|_| "unavailable")?;
-    let result = recognize(image);
+    let result = recognize(image, language);
     unsafe { RoUninitialize() };
     result
 }
@@ -46,14 +57,7 @@ fn engines(language: &str) -> std::result::Result<(OcrEngine, Option<OcrEngine>)
     Ok((primary, None))
 }
 
-fn recognize(image: Image) -> std::result::Result<Value, &'static str> {
-    let settings = std::env::var("VOXNIP_PLUGIN_SETTINGS")
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let language = settings
-        .as_ref()
-        .and_then(|s| s["language"].as_str())
-        .unwrap_or("auto");
+fn recognize(image: Image, language: &str) -> std::result::Result<Value, &'static str> {
     let (primary, secondary) = engines(language)?;
     let original = [image.width, image.height];
     let Some((content, origin)) = trim_margins(image) else {

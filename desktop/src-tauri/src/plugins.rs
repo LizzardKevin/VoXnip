@@ -38,8 +38,17 @@ pub enum Kind {
     Redact,
     Selection,
     Stitch,
+    Table,
+    Palette,
 }
 impl Kind {
+    pub(crate) fn selection_action(self) -> bool {
+        matches!(
+            self,
+            Self::Translate | Self::Redact | Self::Selection | Self::Table | Self::Palette
+        )
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Handwriting => "handwriting",
@@ -52,6 +61,8 @@ impl Kind {
             Self::Redact => "redact",
             Self::Selection => "selection",
             Self::Stitch => "stitch",
+            Self::Table => "table",
+            Self::Palette => "palette",
         }
     }
 }
@@ -87,6 +98,8 @@ impl Store {
     }
     fn refresh(&mut self) -> Result<Vec<Info>, String> {
         let mut rows = self.catalog.list()?;
+        // Keep old test installations readable without exposing retired tools.
+        rows.retain(|row| !matches!(row.capability.as_str(), "compare" | "scan"));
         if let Some(old) = legacy::current() {
             if old.active {
                 for row in rows.iter_mut().filter(|p| p.capability == "handwriting") {
@@ -494,6 +507,10 @@ impl Launch {
     }
 }
 pub fn launch(kind: Kind) -> Result<Launch, String> {
+    launch_with(kind, BTreeMap::new())
+}
+pub(crate) type Overrides = BTreeMap<String, serde_json::Value>;
+fn launch_with(kind: Kind, overrides: Overrides) -> Result<Launch, String> {
     access(|s| {
         let row = s.active(kind).ok_or("unavailable")?;
         let release = if row.id == legacy::ID {
@@ -501,7 +518,7 @@ pub fn launch(kind: Kind) -> Result<Launch, String> {
             cmd.env_remove("VOXNIP_PLUGIN_SETTINGS");
             Verified::Legacy { cmd, _file: file }
         } else {
-            let mut cmd = s.catalog.launch(&row.capability)?;
+            let mut cmd = s.catalog.launch_with(&row.capability, overrides)?;
             if row.capability == "recognition" {
                 cmd.arg(kind.name());
             }

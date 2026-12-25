@@ -63,13 +63,34 @@ fn find(source: &str, form: &str) -> Option<usize> {
 }
 
 impl Presets {
-    pub fn hints(self, source: &str, target: Option<&str>, personal: &[String]) -> String {
-        let enabled = [
+    fn enabled(self) -> [Option<bool>; 4] {
+        [
             self.terms_code,
             self.terms_frontend,
             self.terms_composition,
             self.terms_diagram,
-        ];
+        ]
+    }
+
+    // One occurrence suffices for a repeated noun in a shortened caption.
+    // User-provided terms have their own, stricter count checks.
+    pub fn retains_chinese_terms(self, source: &str, result: &str) -> bool {
+        self.enabled()
+            .into_iter()
+            .zip(INDEX.iter())
+            .all(|(enabled, entries)| {
+                enabled == Some(false)
+                    || entries.iter().all(|entry| {
+                        let name = entry.labels[0];
+                        !name.contains(|c| ('\u{3400}'..='\u{9fff}').contains(&c))
+                            || !source.contains(name)
+                            || result.contains(name)
+                    })
+            })
+    }
+
+    pub fn hints(self, source: &str, target: Option<&str>, personal: &[String]) -> String {
+        let enabled = self.enabled();
         if enabled.iter().all(|v| *v == Some(false)) {
             return String::new();
         }

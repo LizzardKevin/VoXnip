@@ -8,6 +8,8 @@ pub(in crate::overlay) struct Damage {
     bounds: Area,
     columns: usize,
     tiles: Vec<bool>,
+    top: usize,
+    bottom: usize,
 }
 
 impl Damage {
@@ -18,6 +20,8 @@ impl Damage {
             bounds,
             columns,
             tiles: vec![false; columns * rows],
+            top: rows,
+            bottom: 0,
         }
     }
 
@@ -27,8 +31,12 @@ impl Damage {
         };
         let first = (r.x / SIDE) as usize;
         let last = ((r.right() - 1) / SIDE) as usize;
-        for y in r.y / SIDE..=(r.bottom() - 1) / SIDE {
-            let i = y as usize * self.columns;
+        let top = (r.y / SIDE) as usize;
+        let bottom = ((r.bottom() - 1) / SIDE) as usize + 1;
+        self.top = self.top.min(top);
+        self.bottom = self.bottom.max(bottom);
+        for y in top..bottom {
+            let i = y * self.columns;
             self.tiles[i + first..=i + last].fill(true);
         }
     }
@@ -47,7 +55,8 @@ impl Damage {
 
     pub(super) fn regions(&self) -> Vec<Area> {
         let mut out: Vec<Area> = vec![];
-        for (y, row) in self.tiles.chunks_exact(self.columns).enumerate() {
+        for y in self.top..self.bottom {
+            let row = &self.tiles[y * self.columns..][..self.columns];
             let top = y as i32 * SIDE;
             let h = (self.bounds.height - top).min(SIDE);
             let mut x = 0;

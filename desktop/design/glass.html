@@ -101,10 +101,10 @@ footer a:last-child{margin-left:auto}
 <div class="grid">
  <article class="spec"><div class="sample" style="--x:-817px;--y:-20px;--at:var(--x) var(--y)"></div><div><h3>复制与确认</h3><p>主题色胶囊配深色对勾和动词。长译名放不下时保留对勾。上沿留窄高光，悬停时提亮。贴图用「确认」。</p></div></article>
  <article class="spec"><div class="sample" style="--x:-365px;--y:-20px;--at:var(--x) var(--y)"></div><div><h3>当前工具</h3><p>用小圆角色块承托选中图标，改用深色笔画。右下角小三角表示还有其他用法。参数栏优先对准当前工具，贴边时向内移。</p></div></article>
- <article class="spec"><div class="sample" style="--x:-194px;--y:-20px;--at:var(--x) var(--y)"></div><div><h3>普通图标与悬停</h3><p>图标共享整条玻璃底。用 24 格画布和 1.9 格圆头笔画，辅助笔画跟随主题。悬停只提亮当前按钮的背景。</p></div></article>
+ <article class="spec"><div class="sample" style="--x:-194px;--y:-20px;--at:var(--x) var(--y)"></div><div><h3>普通图标与悬停</h3><p>图标共享整条玻璃底。用 24 格画布和 1.9 格圆头笔画，辅助笔画跟随主题。悬停时弧边高光跟随指针，停止移动后不再刷新。</p></div></article>
  <article class="spec"><div class="sample" style="--x:-574px;--y:-20px;--at:var(--x) var(--y)"></div><div><h3>撤销、重做与分隔线</h3><p>不可用的图标降低明度差，保留位置，取消悬停反馈。组间用短竖线隔开，线条两端各留 6 像素。</p></div></article>
  <article class="spec"><div class="sample" style="--x:-186px;--y:-80px;--at:var(--x) var(--y)"></div><div><h3>字号、笔宽与选项</h3><p>数值与加减按钮垂直居中。笔宽用逐级变大的圆点，当前值另加选中底。弹出菜单的每一行沿用同一套状态。</p></div></article>
- <article class="spec"><div class="sample" style="--x:-398px;--y:-80px;--at:var(--x) var(--y)"></div><div><h3>画笔色板</h3><p>色芯直接使用画笔原色，选中时加外环和对勾。吸色器读取已遮挡的成图，过滤玻璃、指针、操作提示和选框。</p></div></article>
+ <article class="spec"><div class="sample" style="--x:-398px;--y:-80px;--at:var(--x) var(--y)"></div><div><h3>画笔色板</h3><p>色芯直接使用画笔原色。调色时水滴尖端的白环可拖动，改色后点中央对勾确认。吸色器读取已遮挡的成图，过滤玻璃、指针、操作提示和选框。</p></div></article>
 </div>
 </section>
 <section id="settings">
@@ -117,8 +117,8 @@ footer a:last-child{margin-left:auto}
  </figure>
  <div>
   <article><h3>外窗与导航</h3><p>沿用 27 像素圆角。整窗共用背后的实时画面，侧栏和正文以细线分区。仅当前分类显示带主题色的玻璃底。</p></article>
-  <article><h3>分段选择与主题</h3><p>明暗、材质和尺寸共用一块凹槽。选中底片在 400 毫秒内移到新位置，文字留在原处。六个主题保留各自标识，浅色下的图标和文字分别配色。</p></article>
-  <article><h3>开关、滑杆与下拉框</h3><p>开关用滑块位置和底色共同表示状态。拖动时滑块透出轨道，松开恢复乳白。数值留在右侧。选择框保留系统菜单和键盘操作。</p></article>
+  <article><h3>分段选择与主题</h3><p>明暗、材质和尺寸共用一块凹槽。选中底片随距离在 200 至 320 毫秒内移到新位置，文字留在原处。六个主题保留各自标识，浅色下的图标和文字分别配色。</p></article>
+  <article><h3>开关、滑杆与下拉框</h3><p>开关用滑块位置和底色共同表示状态。按压时只在滑块覆盖范围内折射轨道，松开恢复乳白。拖动实时预览，松开提交一次，取消时恢复。选择框保留系统菜单和键盘操作。</p></article>
   <article><h3>快捷键、排序与焦点</h3><p>组合键逐键显示。排序时为原位置留出插槽。键盘焦点用独立实线标识，关闭动效时导航和分段直接切换。</p></article>
  </div>
 </div>
@@ -126,9 +126,9 @@ footer a:last-child{margin-left:auto}
 <section id="values">
 <h2><span>03</span>材质参数</h2>
 <dl>
- <div><dt>窗口玻璃</dt><dd>背景饱和度为原来的 1.56 倍。边缘取色范围从窗口边界向内收 13.5 像素，柔化约 6.2 像素，正文约 6.8 像素。深色底遮盖 61%，浅色底遮盖 60%，最外侧 14 像素逐渐透亮。</dd></div>
- <div><dt>工具栏玻璃</dt><dd>中心柔化 2.5 像素，边缘 0.5 像素。折射带最宽 12 像素，边缘折射位移最大 25 像素。红蓝两侧各偏移折射量的 3.9%，文字和图标不参与分色。深色模式会压低亮背景，保留暗部纹理。</dd></div>
- <div><dt>控件玻璃</dt><dd>中心柔化 0.8 像素，折射带最宽 6 像素，反光强度为外层的 60%。深色悬停层混入 20% 的蓝灰色，浅色混入 8% 的深灰色。主按钮中心透出 10% 的下层颜色。</dd></div>
+ <div><dt>窗口玻璃</dt><dd>一层实时桌面取样共用圆角内边界，内收约 7.3 像素，柔化约 4.6 像素。柔化后按 1.44 倍调整饱和度。深色底遮盖 56.8%，浅色底遮盖 55.5%，外缘 13 像素逐渐透亮。</dd></div>
+ <div><dt>工具栏玻璃</dt><dd>中心柔化 1.75 像素，边缘 0.42 像素。折射带最宽 12 像素，边缘折射位移最大 25 像素。红蓝两侧各偏移折射量的 3.9%，文字和图标不参与分色。深色模式会压低亮背景，保留暗部纹理。</dd></div>
+ <div><dt>控件玻璃</dt><dd>中心柔化 0.62 像素，折射带最宽 6 像素，反光强度为外层的 60%。深色悬停层混入 14% 的蓝灰色，浅色混入 6% 的深灰色。主按钮中心透出 18% 的下层颜色。</dd></div>
 </dl>
 <p class="note">尺寸按系统 100% 缩放给出。紧凑布局下主栏和参数栏的常规图标按钮分别为 34 和 28 像素见方，宽松布局为 44 和 36 像素。两栏相隔 7 像素。换屏时按显示比例换算，保留原有点击范围。玻璃先画在预览上，再画图标、色芯和文字。纯色模式跳过玻璃取样，保留位置、选中状态与快捷键。</p>
 </section>
@@ -138,10 +138,11 @@ footer a:last-child{margin-left:auto}
  <li><strong>把窗口移过彩条、照片和纯色底。</strong> 观察圆角里侧的颜色是否随背景变化，正文区读不出下层小字。切回纯色后，背后换图不影响面板。</li>
  <li><strong>切换主题，再画一笔。</strong> 检查双色图标、选中底、复制按钮和默认画笔色。自定义色值保持不变，键盘焦点和停用状态能分别辨认。</li>
  <li><strong>对比黑、白、灰和六种高饱和底色。</strong> 深浅模式分别检查工具栏中央、悬停菜单和主按钮的文字，对比度至少 4.5∶1。缩放到 125%、150%、200% 再检查圆角与贴边裁切。</li>
+ <li><strong>检查停止和恢复。</strong> 关闭动效、按住滑块时切换系统高对比度、在纯色和玻璃间来回切换。控件不能残留在拖动状态，键盘焦点不能丢失。</li>
  <li><strong>让工具栏压住选区并复制或保存。</strong> 逐像素比对成图，确保工具栏、弹层和光效不进入结果。检查已遮挡区域不会因折射或吸色泄露原图。</li>
 </ol>
 </section>
 </main>
-<footer><span>设计依据</span><a href="https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass">Liquid Glass UI</a><a href="../../prototype/vendor/liquid-glass/LICENSE">MIT 许可</a><a href="#top">回到顶部 ↑</a></footer>
+<footer><span>设计依据</span><a href="https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf/src/components/liquid-glass">Liquid Glass UI</a><a href="../../prototype/vendor/liquid-glass/LICENSE">MIT 许可</a><a href="../../docs/glass-performance.md">性能复测</a><a href="#top">回到顶部 ↑</a></footer>
 </body>
 </html>

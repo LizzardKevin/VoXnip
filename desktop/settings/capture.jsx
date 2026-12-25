@@ -1,13 +1,20 @@
-import React from 'react'
-import { Slider, useHub } from '../../prototype/settings'
+import React, { useRef } from 'react'
+import { useHub } from '../../prototype/settings'
+import { Slider } from './lenses'
 import { Row, Section, Field, WindowToggle } from './controls'
 export function Capture() {
   const { config, t, update, accent } = useHub()
+  const preview = useRef(null)
   const slider = (id, label, ic, min, max, unit) => (
     <Row label={t(label)} mark={ic}>
       <Slider
         r={{ label: t(label), opts: [min, max, unit] }}
         value={config[id]}
+        preview={(v) => {
+          const frame = preview.current
+          if (v == null) frame.style.removeProperty('--preview-' + id)
+          else frame.style.setProperty('--preview-' + id, id === 'shade' ? v / 100 : v + 'px')
+        }}
         change={(v) => update({ [id]: v })}
       />
     </Row>
@@ -15,13 +22,13 @@ export function Capture() {
 
   return (
     <>
-      <div className="demo-selection" aria-hidden="true">
-        <div
-          style={{
-            border: config.edge + 'px solid ' + accent,
-            boxShadow: '0 0 0 600px rgba(0,0,0,' + config.shade / 100 + ')',
-          }}
-        >
+      <div
+        className="demo-selection"
+        aria-hidden="true"
+        ref={preview}
+        style={{ '--edge-width': config.edge + 'px', '--shade-opacity': config.shade / 100 }}
+      >
+        <div style={{ borderColor: accent }}>
           {(config.showMeasure || config.editor.coordinate) && (
             <span>
               {[config.showMeasure && '640 × 360', config.editor.coordinate && '(120, 80)']

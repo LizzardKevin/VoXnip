@@ -102,7 +102,9 @@ impl ToolsUi {
         if let Some(action) = self.processing {
             items.push(cancel.line());
             items.push(item(Cmd::ApplyResult, Face::CopyText, action));
-            if self.recognized {
+            if self.has_processed_image {
+                items.push(item(Cmd::Done, Face::Done, "复制"));
+            } else if self.recognized {
                 items.push(item(Cmd::Done, Face::CopyText, "复制译文"));
             }
             return items;
@@ -232,6 +234,10 @@ impl ToolsUi {
                         Kind::Qr => Some((Cmd::Recognize(*k), Icon::QrCode, "二维码识别", true)),
                         Kind::Translate => {
                             Some((Cmd::Recognize(*k), Icon::Languages, "选区翻译", true))
+                        }
+                        Kind::Table => Some((Cmd::Recognize(*k), Icon::Table2, "提取表格", true)),
+                        Kind::Palette => {
+                            Some((Cmd::Recognize(*k), Icon::Palette, "生成色卡", true))
                         }
                         Kind::Redact => Some((Cmd::Recognize(*k), Icon::Mask, "智能脱敏", true)),
                         Kind::Selection => {

@@ -71,7 +71,10 @@ fn complete(
 
 fn validate(original: &str, content: &str) -> Result<String, &'static str> {
     let note = harness::parse_note(content)?;
-    let result = note.trim();
+    validate_edit(original, note.trim())
+}
+
+fn validate_edit(original: &str, result: &str) -> Result<String, &'static str> {
     if result.is_empty()
         || result.chars().count() >= original.chars().count()
         || result.encode_utf16().count() >= original.encode_utf16().count()

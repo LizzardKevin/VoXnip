@@ -1,74 +1,165 @@
-use super::{mix, rgb, Rgb};
+use super::Rgb;
+
+// Four contiguous lanes let the compiler accumulate a whole pixel at once.
+// The preview is opaque, so the fourth lane has no optical meaning.
+type Pixel = [f32; 4];
 
 pub(super) struct Sampler {
-    data: Vec<Rgb>,
+    data: Vec<Pixel>,
     width: usize,
     height: usize,
 }
 
 impl Sampler {
-    pub(super) fn new(
+    pub(super) fn pair(
         pixels: &[u32],
         stride: usize,
         width: usize,
         height: usize,
-        sigma: f32,
-    ) -> Self {
+        sigmas: [f32; 2],
+    ) -> [Self; 2] {
         let mut data = Vec::with_capacity(width * height);
         for row in pixels.chunks(stride).take(height) {
-            data.extend(row[..width].iter().copied().map(rgb));
+            data.extend(row[..width].iter().map(|&p| {
+                let channel = |v: u32| (v & 255) as f32 * (1. / 255.);
+                [channel(p >> 16), channel(p >> 8), channel(p), 0.]
+            }));
         }
 
-        if sigma > 0.0 {
-            // Both axes share one symmetric Gaussian, truncated at four sigma.
-            let radius = (4.0 * sigma).ceil() as usize;
-            let mut weights: Vec<_> = (0..=radius)
-                .map(|i| (-0.5 * (i as f32 / sigma).powi(2)).exp())
-                .collect();
-            let total = 1.0 + 2.0 * weights[1..].iter().sum::<f32>();
-            for weight in &mut weights {
-                *weight /= total;
-            }
-            let mut temp = vec![[0.0; 3]; data.len()];
-            blur_transpose(&data, &mut temp, width, &weights);
-            blur_transpose(&temp, &mut data, height, &weights);
-        }
-
-        Self {
+        // Share the horizontal scratch and recycle the unfiltered pixels
+        // for the sharp result once its horizontal pass has consumed them.
+        let weights = sigmas.map(super::gaussian);
+        let mut temp = vec![[0.; 4]; data.len()];
+        let mut soft = vec![[0.; 4]; data.len()];
+        blur(&data, &mut temp, width, &weights[0], true);
+        blur(&temp, &mut soft, width, &weights[0], false);
+        blur(&data, &mut temp, width, &weights[1], true);
+        blur(&temp, &mut data, width, &weights[1], false);
+        [soft, data].map(|data| Self {
             data,
             width,
             height,
+        })
+    }
+
+    #[cfg(test)]
+    fn new(pixels: &[u32], stride: usize, width: usize, height: usize, sigma: f32) -> Self {
+        let [sampler, _] = Self::pair(pixels, stride, width, height, [sigma, 0.]);
+        sampler
+    }
+
+    pub(super) fn line(&self, y: f32) -> Line<'_> {
+        let y = y.clamp(0.0, (self.height - 1) as f32);
+        let top = y as usize;
+        let bottom = (top + 1).min(self.height - 1);
+        let row = |j| &self.data[j * self.width..][..self.width];
+        Line {
+            a: row(top),
+            b: row(bottom),
+            fraction: y - top as f32,
         }
     }
 
     pub(super) fn at(&self, x: f32, y: f32) -> Rgb {
-        let x = x.clamp(0.0, (self.width - 1) as f32);
-        let y = y.clamp(0.0, (self.height - 1) as f32);
-        let left = x as usize;
-        let right = (left + 1).min(self.width - 1);
-        let top = y as usize;
-        let bottom = (top + 1).min(self.height - 1);
-        let row = |j: usize| {
-            let start = j * self.width;
-            mix(self.data[start + left], self.data[start + right], x.fract())
-        };
-        mix(row(top), row(bottom), y.fract())
+        self.line(y).at(x)
     }
 }
 
-fn blur_transpose(src: &[Rgb], dst: &mut [Rgb], width: usize, weights: &[f32]) {
+#[derive(Clone, Copy)]
+pub(super) struct Line<'a> {
+    a: &'a [Pixel],
+    b: &'a [Pixel],
+    fraction: f32,
+}
+
+impl Line<'_> {
+    #[inline]
+    pub(super) fn channel(self, x: f32, c: usize) -> f32 {
+        let x = x.clamp(0., (self.a.len() - 1) as f32);
+        let left = x as usize;
+        let right = (left + 1).min(self.a.len() - 1);
+        let f = x - left as f32;
+        let mix = |row: &[Pixel]| row[left][c] + (row[right][c] - row[left][c]) * f;
+        let a = mix(self.a);
+        a + (mix(self.b) - a) * self.fraction
+    }
+
+    pub(super) fn at(self, x: f32) -> Rgb {
+        #[cfg(not(target_arch = "x86_64"))]
+        {
+            [self.channel(x, 0), self.channel(x, 1), self.channel(x, 2)]
+        }
+        // A Pixel has exactly four f32 lanes. x64 guarantees SSE2.
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            use std::arch::x86_64::*;
+            let x = x.clamp(0., (self.a.len() - 1) as f32);
+            let left = x as usize;
+            let right = (left + 1).min(self.a.len() - 1);
+            let pixel = |r: &[Pixel], idx: usize| _mm_loadu_ps(r[idx].as_ptr());
+            let mix = |a: __m128, b: __m128, f| {
+                _mm_add_ps(a, _mm_mul_ps(_mm_sub_ps(b, a), _mm_set1_ps(f)))
+            };
+            let r = |r: &[Pixel]| mix(pixel(r, left), pixel(r, right), x - left as f32);
+            let mut out = [0.; 4];
+            _mm_storeu_ps(out.as_mut_ptr(), mix(r(self.a), r(self.b), self.fraction));
+            [out[0], out[1], out[2]]
+        }
+    }
+}
+
+fn blur(src: &[Pixel], dst: &mut [Pixel], width: usize, weights: &[f32], horizontal: bool) {
     let height = src.len() / width;
+    let radius = weights.len() - 1;
+    let mut padded = vec![[0.; 4]; if horizontal { width + radius * 2 } else { 0 }];
     for (y, row) in src.chunks_exact(width).enumerate() {
-        for (x, center) in row.iter().enumerate() {
-            let mut sum = center.map(|v| v * weights[0]);
-            for (d, &weight) in weights.iter().enumerate().skip(1) {
-                let a = row[x.saturating_sub(d)];
-                let b = row[(x + d).min(width - 1)];
-                for i in 0..3 {
-                    sum[i] += (a[i] + b[i]) * weight;
+        let pixels = &mut dst[y * width..][..width];
+        for (out, center) in pixels.iter_mut().zip(row) {
+            #[cfg(not(target_arch = "x86_64"))]
+            {
+                *out = center.map(|v| v * weights[0]);
+            }
+            #[cfg(target_arch = "x86_64")]
+            unsafe {
+                use std::arch::x86_64::*;
+                _mm_storeu_ps(
+                    out.as_mut_ptr(),
+                    _mm_mul_ps(_mm_loadu_ps(center.as_ptr()), _mm_set1_ps(weights[0])),
+                );
+            }
+        }
+        if horizontal {
+            padded[..radius].fill(row[0]);
+            padded[radius..][..width].copy_from_slice(row);
+            padded[radius + width..].fill(row[width - 1]);
+        }
+        for (d, &weight) in weights.iter().enumerate().skip(1) {
+            let (lo, hi) = if horizontal {
+                (&padded[radius - d..], &padded[radius + d..])
+            } else {
+                (
+                    &src[y.saturating_sub(d) * width..],
+                    &src[(y + d).min(height - 1) * width..],
+                )
+            };
+            for ((out, a), b) in pixels.iter_mut().zip(lo).zip(hi) {
+                // SSE2 is part of the x64 ABI. Each slice element has four
+                // floats; loadu/storeu make no additional alignment assumptions.
+                #[cfg(target_arch = "x86_64")]
+                unsafe {
+                    use std::arch::x86_64::*;
+                    let pair = _mm_add_ps(_mm_loadu_ps(a.as_ptr()), _mm_loadu_ps(b.as_ptr()));
+                    let sum = _mm_add_ps(
+                        _mm_loadu_ps(out.as_ptr()),
+                        _mm_mul_ps(pair, _mm_set1_ps(weight)),
+                    );
+                    _mm_storeu_ps(out.as_mut_ptr(), sum);
+                }
+                #[cfg(not(target_arch = "x86_64"))]
+                for c in 0..4 {
+                    out[c] += (a[c] + b[c]) * weight;
                 }
             }
-            dst[x * height + y] = sum.map(|v| v.min(1.0));
         }
     }
 }
@@ -103,6 +194,40 @@ mod tests {
         close(sampler.at(0.25, 0.5), [0.375, 0.125, 0.375]);
         close(sampler.at(-1.0, 0.5), [0.5, 0.0, 0.5]);
         close(sampler.at(0.5, 8.0), [0.0, 0.0, 0.5]);
+    }
+
+    #[test]
+    fn both_layers_match_the_scalar_gaussian_at_odd_strides_and_clipped_edges() {
+        let source = (0..9 * 5)
+            .map(|i: u32| i.wrapping_mul(0x217a3b))
+            .collect::<Vec<_>>();
+        for scale in [1., 1.25, 1.5, 2.] {
+            let sigmas = [scale * 1.75, scale * 0.42];
+            let layers = Sampler::pair(&source, 9, 7, 5, sigmas);
+            for (layer, sigma) in layers.iter().zip(sigmas) {
+                let radius = (4. * sigma).ceil() as i32;
+                for (x, y) in [(0, 0), (1, 4), (3, 1), (6, 4)] {
+                    let mut total = 0.;
+                    let mut sum = [0f64; 3];
+                    for dy in -radius..=radius {
+                        for dx in -radius..=radius {
+                            let d = (dx * dx + dy * dy) as f64;
+                            let weight = (-0.5 * d / f64::from(sigma).powi(2)).exp();
+                            let i = (x + dx).clamp(0, 6) + 9 * (y + dy).clamp(0, 4);
+                            let pixel = crate::optics::rgb(source[i as usize]);
+                            for c in 0..3 {
+                                sum[c] += weight * f64::from(pixel[c]);
+                            }
+                            total += weight;
+                        }
+                    }
+                    close(
+                        layer.at(x as f32, y as f32),
+                        sum.map(|n| (n / total) as f32),
+                    );
+                }
+            }
+        }
     }
 
     #[test]

@@ -47,34 +47,13 @@ fn packaged_providers() {
         env!("CARGO_PKG_VERSION"),
     )
     .unwrap();
-    for (cap, name, spec) in [
-        (
-            "recognition",
-            "Recognition",
-            include_str!("../../../plugins/recognition/plugin.json"),
-        ),
-        (
-            "translate",
-            "Translate",
-            include_str!("../../../plugins/translate/plugin.json"),
-        ),
-        (
-            "redact",
-            "Redact",
-            include_str!("../../../plugins/redact/plugin.json"),
-        ),
-        (
-            "stitch",
-            "Stitch",
-            include_str!("../../../plugins/stitch/plugin.json"),
-        ),
-        (
-            "compact",
-            "Agent-llama3",
-            include_str!("../../../plugins/qwen/plugin.json"),
-        ),
-    ] {
-        let spec: Value = serde_json::from_str(spec).unwrap();
+    let index: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../../official-plugins.json")).unwrap();
+    for (id, name) in index {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+        let spec: Value =
+            serde_json::from_slice(&fs::read(root.join(&id).join("plugin.json")).unwrap()).unwrap();
+        let cap = spec["capability"].as_str().unwrap();
         let version = spec["version"].as_str().unwrap();
         let file = dir.join(format!("VoXnip-{name}-{version}-windows-x64.vxplugin"));
         let digest = hash(&fs::read(&file).unwrap());

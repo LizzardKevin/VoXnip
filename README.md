@@ -1,6 +1,8 @@
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-> On 0.1.0, choose **General & appearance → Check for updates**. Once ready, quit from the tray and reopen. Update plugins separately.
+> VoXnip 0.1.2 is available for Windows. Try [table extraction, color palettes and stitching previews](plugins/README.md). [Glass performance checks](docs/glass-performance.md)
+
+> Using portable 0.1.0 or 0.1.1? Choose **General & appearance → Check for updates**. When ready, quit from the system tray, wait a moment and reopen the same executable. Closing Settings leaves the app running. Update plugins separately.
 >
 > In this test build, the first-use prompt opens when you click Download model or Use model. Describe selection runs immediately. You can change languages per capture, translate mixed English and Japanese, or translate just the text selected in OCR.
 
@@ -19,14 +21,14 @@ Ever kept WeChat open just to take screenshots because the Windows tool gets in 
 
 That’s why I’m building VoXnip. I want a single tool that stays light in the background, looks good, and makes everyday captures easy. Plugins and small local models give me room to explore what else it could do.
 
-**0.1.1 · Windows 11 x64 · Portable**  No sign-in. Runs as a standard user. The settings window requires Microsoft Edge WebView2.
+**0.1.2 · Windows 11 x64 · Portable**  No sign-in. Runs as a standard user. The settings window requires Microsoft Edge WebView2.
 
 | Download | What’s included |
 | --- | --- |
-| [Portable ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.1/VoXnip-0.1.1-windows-x64-portable.zip) · ~4 MB | Capture, annotate, copy, save, pin and replay. No plugins or models required. |
-| [Portable ZIP with Agent](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.1/VoXnip-0.1.1-windows-x64-portable-with-Agent.zip) · ~52 MB | Everything in the base edition, plus experimental local text and image analysis. The signed Agent plugin is already enabled. Download the model files separately (about 3.41 GB) before your first AI task. |
+| [Portable ZIP](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.2/VoXnip-0.1.2-windows-x64-portable.zip) · ~3.2 MB | Capture, annotate, copy, save, pin and replay. No plugins or models required. |
+| [Portable ZIP with Agent](https://github.com/LizzardKevin/VoXnip/releases/download/v0.1.2/VoXnip-0.1.2-windows-x64-portable-with-Agent.zip) · ~51 MB | Everything in the base edition, plus experimental local text and image analysis. The signed Agent plugin is already enabled. Download the model files separately (about 3.41 GB) before your first AI task. |
 
-Extract the entire ZIP into a new folder you can write to, then double-click `VoXnip.exe`. If you chose the Agent edition, keep the included `Data` folder. Install transcription and other optional plugins separately as you need them. [Release notes](docs/release-0.1.1.md) · [Changelog](CHANGELOG.md)
+Extract the entire ZIP into a new folder you can write to, then double-click `VoXnip.exe`. If you chose the Agent edition, keep the included `Data` folder. Install transcription and other optional plugins separately as you need them. [Release notes](docs/release-0.1.2.md) · [Changelog](CHANGELOG.md)
 
 ## 01 · Capture and annotate a screenshot
 
@@ -106,7 +108,7 @@ Text-only tasks don’t read your screenshot. The local model sees an image only
 
 Scrolling capture, enhanced pins, replay and Motion Photo export are built in. Hold the middle mouse button to pick tools and colors. History keeps the last 50 results by default. Editable history also stores pixels under masks.
 
-Open **Plugins → Official plugins** for Agent, recognition (handwriting, text and QR codes), selection translation, sensitive data masking and image stitching. Speech recognition is a separate component. [Plugin format and publisher verification](plugins/README.md)
+Open **Plugins → Official plugins** for Agent, recognition (handwriting, text and QR codes), selection translation, sensitive data masking, image stitching, table extraction and color palettes. Speech recognition is a separate component. [Plugin format and publisher verification](plugins/README.md)
 
 ![Select PELICAN 2048 on the rider card. The action changes to Copy text](docs/media/ocr.gif)
 <details>
@@ -116,7 +118,7 @@ Open **Plugins → Official plugins** for Agent, recognition (handwriting, text 
 
 </details>
 
-After upgrading from 0.1.0, update Agent separately in the plugin catalog for the new specialist dictionaries.
+Updating the app preserves your plugin preferences. Select an installed plugin in the catalog to check its version.
 
 ## Everyday controls
 

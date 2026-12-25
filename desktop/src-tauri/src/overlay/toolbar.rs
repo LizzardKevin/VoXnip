@@ -119,6 +119,7 @@ pub struct ToolsUi {
     pub pair: Option<crate::plugins::LanguagePair>,
     pub processing: Option<&'static str>,
     pub copy_text: bool,
+    pub has_processed_image: bool,
     pub text_actions: Vec<crate::plugins::Kind>,
     pub has_selection: bool,
     pub reviewing: bool,

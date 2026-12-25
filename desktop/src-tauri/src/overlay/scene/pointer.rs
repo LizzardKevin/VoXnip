@@ -318,11 +318,19 @@ impl Scene<'_> {
         self.monitor = Screen::at(self.desktop, p);
         self.update_alt();
         let hover = self.at_button(p).map(|b| b.cmd);
+        if self.hint_until.is_some() && self.over_panel(previous) != self.over_panel(p) {
+            self.dirty = true;
+        }
         if self.hover != hover {
             self.hover = hover;
             self.hover_at = Instant::now();
             self.tip = false;
             self.dirty = true
+        } else if hover.is_some()
+            && self.light_at(previous) != self.light_at(p)
+            && self.retained_toolbar().is_some()
+        {
+            self.dirty = true;
         }
         if self.ui.pick.is_some() {
             self.dirty = true;

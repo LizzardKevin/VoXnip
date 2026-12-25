@@ -68,7 +68,7 @@ async function test() {
       if (msg.type() === 'error') errors.push(msg.text())
     })
     page.setDefaultTimeout(4000)
-    await page.addInitScript((editor) => {
+    await page.addInitScript(({editor,bundled}) => {
       if (location.search.includes('elevated')) editor.tourDone = true
       const settings = {
         autoUpdate: false,
@@ -121,7 +121,7 @@ async function test() {
                   defaultShortcut: settings.shortcut,
                   systemLanguage: 'en',
                   startup: 'off',
-                  version: '0.1.1',
+                  version: '0.1.2',
                   defaultFolder: 'D:\\Pictures\\VoXnip',
                   elevated: new URL(location.href).searchParams.has('elevated'),
                 }
@@ -145,7 +145,7 @@ async function test() {
                 if (window.modelError) throw window.modelError
                 return
               }
-              case 'bundled_plugins': return ['qwen','recognition','translate','redact','stitch']
+              case 'bundled_plugins': return bundled
               case 'fetch_official':
                 args.events.onmessage(50)
                 if (window.fetchError) throw window.fetchError
@@ -244,7 +244,7 @@ async function test() {
           },
         },
       }
-    }, require('./editor.json'))
+    }, {editor:require('./editor.json'),bundled:Object.keys(require('./official-plugins.json'))})
     await page.goto(pathToFileURL(path.join(__dirname, 'dist', 'web', 'index.html')).href)
     const click = (selector) => page.locator(selector).first().click()
     const nav = (i) => page.locator('nav button').nth(i).click()
@@ -262,7 +262,7 @@ async function test() {
     await page.keyboard.press('Escape')
     await tour.waitFor({ state: 'detached' })
     assert.equal(await page.evaluate(() => window.calls.includes('close')), false)
-    assert.equal(await page.locator('.version').textContent(), 'VoXnip · 0.1.1')
+    assert.equal(await page.locator('.version').textContent(), 'VoXnip · 0.1.2')
     assert.equal((await saved()).autoUpdate, false)
     assert.equal(await page.evaluate(()=> window.updateCalls || 0),0)
     const autoUpdate = page.getByRole('switch',{name:'Automatic updates'})
@@ -274,13 +274,19 @@ async function test() {
     await page.evaluate(()=>{ window.updateError='rate_limited' })
     await click('[data-check-update]')
     await page.locator('[data-update-state="rate_limited"]').waitFor()
-    await page.evaluate(()=>{ window.updateError='invalid' })
-    await click('[data-check-update]')
-    await page.locator('[data-update-state="invalid"]').waitFor()
+    for (const code of ['invalid','manifest_invalid','unwritable','location','incomplete','stage_busy','launch_failed']) {
+      await page.evaluate(value=>{window.updateError=value},code)
+      await click('[data-check-update]')
+      await page.locator(`[data-update-state="${code}"]`).waitFor()
+    }
     await page.evaluate(()=>{window.updateError=null;window.updateState='pending'})
     await click('[data-check-update]')
     await page.locator('[data-update-state="pending"]').waitFor()
-    assert.equal(await page.locator('[data-check-update]').isDisabled(), true)
+    assert.equal(await page.locator('[data-check-update]').count(), 0)
+    assert.match(await page.locator('[data-update-state="pending"]').innerText(), /Quit and reopen/)
+    assert(!await page.evaluate(() => window.calls.includes('quit')))
+    await click('[data-apply-update]')
+    await page.waitForFunction(() => window.calls.includes('quit'))
     await page.locator('.hub-scroll').evaluate(e=>e.scrollTop=0)
     console.log('通过自动更新默认关闭、设置持久化、手动检查、验签异常和下次启动状态')
     assert.equal(await page.locator('.run-level').textContent(), 'Standard user')
@@ -956,8 +962,13 @@ async function test() {
     assert.equal(await agentNav.count(), 0)
     await file(agent)
     await page.evaluate(() => {window.fetchError = 'agentUnpublished'})
-    assert.equal(await page.locator('.market-tile').count(),5)
-    for(const id of ['recognition','translate','redact','stitch']){
+    const officialIds = Object.keys(require('./official-plugins.json'))
+    assert.deepEqual([...officialIds].sort(),['palette','qwen','recognition','redact','stitch','table','translate'])
+    const tiles = page.locator('.market-tile')
+    assert.equal(await tiles.count(),officialIds.length)
+    assert.deepEqual(await tiles.evaluateAll(nodes => nodes.map(n=>n.dataset.market).sort()),officialIds.sort())
+    assert.equal(await tiles.evaluateAll(nodes => nodes.every(n=>n.scrollWidth<=n.clientWidth+1)),true)
+    for(const id of officialIds.filter(k=>k!=='qwen')){
       await click('[data-market="'+id+'"]')
       await page.getByRole('button',{name:'从本地包安装'}).waitFor()
       await page.locator('[data-market-install]').waitFor()

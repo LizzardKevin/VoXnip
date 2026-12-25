@@ -52,7 +52,7 @@ fn contains([w, h]: [i32; 2], [x, y, width, height]: Region) -> bool {
 }
 
 fn parse(kind: Kind, bytes: &[u8], size: [i32; 2]) -> Result<Reply, String> {
-    if bytes.len() > MAX_REPLY && kind != Kind::Selection {
+    if bytes.len() > MAX_REPLY && !matches!(kind, Kind::Selection | Kind::Palette) {
         return Err("failed".into());
     }
     let line = bytes.strip_suffix(b"\n").unwrap_or(bytes);
@@ -71,7 +71,7 @@ fn parse(kind: Kind, bytes: &[u8], size: [i32; 2]) -> Result<Reply, String> {
             && !text.contains(|c: char| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
     };
     let ok = match &reply {
-        Reply::Text { text } => valid(text),
+        Reply::Text { text } => kind != Kind::Palette && valid(text),
         Reply::Translate {
             text,
             language,
@@ -89,7 +89,9 @@ fn parse(kind: Kind, bytes: &[u8], size: [i32; 2]) -> Result<Reply, String> {
                 && areas.len() <= 256
                 && areas.iter().all(|&a| contains(size, a))
         }
-        Reply::Image { png } => kind == Kind::Selection && png.len() <= 24 * 1024 * 1024,
+        Reply::Image { png } => {
+            matches!(kind, Kind::Selection | Kind::Palette) && png.len() <= 24 * 1024 * 1024
+        }
         Reply::File { text } => kind == Kind::Selection && valid(text) && !text.trim().is_empty(),
     };
     if !ok {
@@ -105,7 +107,7 @@ pub(crate) struct SelectedText {
 }
 
 pub(crate) enum SelectionInput<'a> {
-    Pixels(&'a [u8]),
+    Pixels(&'a [u8], &'a str),
     Text(SelectedText),
 }
 
@@ -124,10 +126,10 @@ pub(crate) fn process(
     dictionary: &[String],
     pair: Option<super::super::LanguagePair>,
 ) -> Result<Outcome, String> {
-    if !matches!(kind, Kind::Selection | Kind::Redact | Kind::Translate) {
+    if !kind.selection_action() {
         return Err("failed".into());
     }
-    if matches!(input, SelectionInput::Pixels(png) if png.len()>MAX_RECOGNITION_PNG)
+    if matches!(input, SelectionInput::Pixels(png, _) if png.len()>MAX_RECOGNITION_PNG)
         || size[0].max(size[1]) > 16384
         || size[0] * size[1] > 16 * 1024 * 1024
     {
@@ -137,6 +139,9 @@ pub(crate) fn process(
         return Err("agentRequired".into());
     }
     let mut cmd = launch(kind).map_err(|_| "unavailable")?;
+    if let SelectionInput::Pixels(_, language) = &input {
+        cmd.env("VOXNIP_UI_LANGUAGE", *language);
+    }
     if let (Kind::Translate, Some(pair)) = (kind, pair) {
         if pair.source == pair.target {
             return Err("translationSameLanguage".into());
@@ -159,7 +164,7 @@ pub(crate) fn process(
     let input = match (kind, input, pair) {
         // OCR for a mixed page must not guess a single system language. Only
         // the explicitly requested, flattened area goes to the local reader.
-        (Kind::Translate, SelectionInput::Pixels(png), Some(direction))
+        (Kind::Translate, SelectionInput::Pixels(png, _), Some(direction))
             if cmd.accepts_text
                 && cmd.id == "org.voxnip.translate"
                 && (direction.source == "auto" || !matches!(direction.source, "zh" | "en")) =>
@@ -180,7 +185,7 @@ pub(crate) fn process(
     };
     let payload;
     let (bytes, selected) = match input {
-        SelectionInput::Pixels(png) => (png, None),
+        SelectionInput::Pixels(png, _) => (png, None),
         SelectionInput::Text(selection) => {
             if !cmd.accepts_text
                 || !matches!(kind, Kind::Translate | Kind::Selection)
@@ -195,7 +200,7 @@ pub(crate) fn process(
             (payload.as_slice(), Some(selection.area))
         }
     };
-    let max = if kind == Kind::Selection {
+    let max = if matches!(kind, Kind::Selection | Kind::Palette) {
         25 * 1024 * 1024
     } else {
         MAX_REPLY

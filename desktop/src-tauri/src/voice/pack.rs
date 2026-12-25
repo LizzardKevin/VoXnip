@@ -203,11 +203,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(all(
-        feature = "portable",
-        not(feature = "acceptance"),
-        target_arch = "x86_64"
-    ))]
+    #[cfg(all(not(feature = "acceptance"), target_arch = "x86_64"))]
     fn portable_voice_follows_the_executable() {
         let exe = std::env::current_exe().unwrap();
         assert_eq!(

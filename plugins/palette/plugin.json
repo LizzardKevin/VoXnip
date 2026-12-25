@@ -1,0 +1,116 @@
+{
+  "format": 2,
+  "id": "org.voxnip.palette",
+  "name": {
+    "zh": "生成色卡",
+    "en": "Color palette",
+    "fr": "Nuancier",
+    "ja": "カラーパレット",
+    "es": "Paleta de colores",
+    "ko": "색상 팔레트"
+  },
+  "version": "0.1.2",
+  "publisher": {
+    "name": "VoXnip",
+    "keyId": "voxnip-release-1"
+  },
+  "host": {
+    "min": "0.1.2",
+    "api": 1
+  },
+  "target": "windows-x86_64",
+  "entry": "bin/windows-x86_64/voxnip-palette.exe",
+  "capability": "palette",
+  "protocol": "selection-action/1",
+  "access": [
+    "selection.image"
+  ],
+  "license": "../LICENSE.txt",
+  "settings": [
+    {
+      "key": "count",
+      "type": "choice",
+      "label": {
+        "zh": "色块数量",
+        "en": "Colors",
+        "fr": "Nombre de couleurs",
+        "ja": "色数",
+        "es": "Número de colores",
+        "ko": "색상 수"
+      },
+      "default": "6",
+      "options": [
+        {
+          "value": "5",
+          "label": {
+            "zh": "5",
+            "en": "5",
+            "fr": "5",
+            "ja": "5",
+            "es": "5",
+            "ko": "5"
+          }
+        },
+        {
+          "value": "6",
+          "label": {
+            "zh": "6",
+            "en": "6",
+            "fr": "6",
+            "ja": "6",
+            "es": "6",
+            "ko": "6"
+          }
+        },
+        {
+          "value": "7",
+          "label": {
+            "zh": "7",
+            "en": "7",
+            "fr": "7",
+            "ja": "7",
+            "es": "7",
+            "ko": "7"
+          }
+        }
+      ]
+    },
+    {
+      "key": "style",
+      "type": "choice",
+      "label": {
+        "zh": "色卡样式",
+        "en": "Layout",
+        "fr": "Présentation",
+        "ja": "レイアウト",
+        "es": "Diseño",
+        "ko": "레이아웃"
+      },
+      "default": "strip",
+      "options": [
+        {
+          "value": "strip",
+          "label": {
+            "zh": "横向渐变",
+            "en": "Gradient strip",
+            "fr": "Bande dégradée",
+            "ja": "横型グラデーション",
+            "es": "Franja degradada",
+            "ko": "가로 그라데이션"
+          }
+        },
+        {
+          "value": "pill",
+          "label": {
+            "zh": "竖向胶囊",
+            "en": "Vertical capsules",
+            "fr": "Capsules verticales",
+            "ja": "縦型カプセル",
+            "es": "Cápsulas verticales",
+            "ko": "세로 캡슐"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { translator } from './labels'
 
 export const invoke = window.__TAURI__.core.invoke
 export const windowOp = (op) => invoke('settings_window', { op })
+const changed = (current, delta) => Object.keys(delta).some((key) => current[key] !== delta[key])
 
 export function usePreferences(initial) {
   const [config, apply] = useState(initial.settings)
@@ -26,9 +27,10 @@ export function usePreferences(initial) {
   function notify(s) {
     clearTimeout(timer.current)
     note(s)
-    timer.current = setTimeout(() => note(''), 4600)
+    if (s) timer.current = setTimeout(() => note(''), 4600)
   }
   function update(delta) {
+    if (!changed(latest.current, delta)) return
     const next = { ...latest.current, ...delta }
     latest.current = next
     apply(next)
@@ -50,9 +52,11 @@ export function usePreferences(initial) {
     last.current = last.current.then(save)
   }
   function patch(values) {
+    if (!changed(latest.current.editor, values)) return
     update({ editor: { ...latest.current.editor, ...values } })
   }
   function patchVoice(values) {
+    if (!changed(latest.current.editor.voice, values)) return
     patch({ voice: { ...latest.current.editor.voice, ...values } })
   }
   async function operate(op) {

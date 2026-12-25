@@ -2,7 +2,7 @@ mod install;
 mod manifest;
 
 use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     io::Write,
     sync::{
@@ -12,7 +12,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const LATEST: &str = "https://api.github.com/repos/LizzardKevin/VoXnip/releases/latest";
+const LATEST: &str = "https://github.com/LizzardKevin/VoXnip/releases/latest";
 const LATEST_ASSETS: &str = "https://github.com/LizzardKevin/VoXnip/releases/latest/download";
 const DOWNLOAD: &str = "https://github.com/LizzardKevin/VoXnip/releases/download";
 const INVALID: &str = "invalid";
@@ -36,22 +36,14 @@ impl Status {
     }
 }
 
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-}
-
-impl Release {
-    fn version(&self) -> Result<&str> {
-        if self.draft || self.prerelease {
-            return Err(INVALID);
-        }
-        let version = self.tag_name.strip_prefix('v').ok_or(INVALID)?;
-        manifest::stable(version)?;
-        Ok(version)
-    }
+// Read only the canonical latest stable release redirect. This does not share
+// the anonymous REST quota with other machines on the same network.
+fn latest_version(location: &str) -> Result<&str> {
+    let version = location
+        .strip_prefix("https://github.com/LizzardKevin/VoXnip/releases/tag/v")
+        .ok_or(INVALID)?;
+    manifest::stable(version)?;
+    Ok(version)
 }
 
 static RETRY_AT: AtomicU64 = AtomicU64::new(0);
@@ -205,13 +197,25 @@ async fn run(current: &str, portable: bool, public_key: &str) -> Result<Status> 
             attempt.stop()
         }
     }))?;
-    let response = client.get(LATEST).send().await.map_err(|_| UNAVAILABLE)?;
+    let response = client
+        .get(LATEST)
+        .header(reqwest::header::CACHE_CONTROL, "no-cache")
+        .send()
+        .await
+        .map_err(|_| UNAVAILABLE)?;
     if response.status() == StatusCode::NOT_FOUND {
         return Ok(Status::new("unpublished", current));
     }
-    let release: Release =
-        serde_json::from_slice(&limited(response, 1024 * 1024).await?).map_err(|_| INVALID)?;
-    let version = release.version()?;
+    if !response.status().is_redirection() {
+        validate_response(&response)?;
+        return Err(INVALID);
+    }
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .and_then(|h| h.to_str().ok())
+        .ok_or(INVALID)?;
+    let version = latest_version(location)?;
     if manifest::stable(version)? <= installed {
         return Ok(Status::new("current", current));
     }
@@ -226,21 +230,24 @@ async fn run(current: &str, portable: bool, public_key: &str) -> Result<Status> 
         256,
     )
     .await?;
-    let asset = manifest::verify(&raw, &signature, public_key, version, portable)?;
-    let target = TARGET.get().and_then(Option::as_ref).ok_or(UNWRITABLE)?;
+    let asset = manifest::verify(&raw, &signature, public_key, version, portable)
+        .map_err(|_| "manifest_invalid")?;
+    let target = TARGET.get().and_then(Option::as_ref).ok_or("location")?;
     let mut stage = target.stage().map_err(|_| UNWRITABLE)?;
     let mut response = fetch(&asset.name).await.map_err(|_| UNAVAILABLE)?;
     validate_response(&response)?;
     if response.content_length().is_some_and(|n| n != asset.size) {
-        return Err(INVALID);
+        return Err("incomplete");
     }
     let mut remaining = asset.size;
     while let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? {
-        remaining = remaining.checked_sub(chunk.len() as u64).ok_or(INVALID)?;
+        remaining = remaining
+            .checked_sub(chunk.len() as u64)
+            .ok_or("incomplete")?;
         stage.write_all(&chunk).map_err(|_| UNWRITABLE)?;
     }
     if remaining != 0 {
-        return Err(INVALID);
+        return Err("incomplete");
     }
     target.launch(stage, &asset, &raw, &signature)?;
     let status = Status::new("pending", version);
@@ -321,31 +328,26 @@ mod tests {
     }
 
     #[test]
-    fn only_stable_tags_are_candidates() {
-        let mut release = Release {
-            tag_name: "v1.10.0".to_string(),
-            draft: false,
-            prerelease: false,
-        };
-        assert!(
-            manifest::stable(release.version().unwrap()).unwrap()
-                > manifest::stable("1.9.9").unwrap()
-        );
-        release.draft = true;
-        assert_eq!(release.version(), Err(INVALID));
-        release.draft = false;
-        release.prerelease = true;
-        assert_eq!(release.version(), Err(INVALID));
-        release.prerelease = false;
+    fn latest_must_redirect_to_a_canonical_stable_tag_in_this_repository() {
+        let prefix = "https://github.com/LizzardKevin/VoXnip/releases/tag/";
+        assert_eq!(latest_version(&format!("{prefix}v1.10.0")), Ok("1.10.0"));
         for tag in [
             "1.2.3",
             "v01.2.3",
             "v1.2.3-beta",
             "v1.2.3+build",
             "v1.2.3/evil",
+            "v1.2.3?a",
+            "v1.2.3#other",
         ] {
-            release.tag_name = tag.into();
-            assert_eq!(release.version(), Err(INVALID));
+            assert_eq!(latest_version(&format!("{prefix}{tag}")), Err(INVALID));
+        }
+        for link in [
+            "http://github.com/LizzardKevin/VoXnip/releases/tag/v1.2.3",
+            "https://github.com/other/VoXnip/releases/tag/v1.2.3",
+            "https://example.com/releases/tag/v1.2.3",
+        ] {
+            assert_eq!(latest_version(link), Err(INVALID));
         }
     }
 

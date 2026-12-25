@@ -125,6 +125,9 @@ struct Preview {
     playing: bool,
     ui: Option<Damage>,
     lenses: Lenses,
+    glyphs: Vec<paint::Glyph>,
+    fonts: Fonts,
+    toolbar: Option<scene::ToolbarState>,
 }
 
 impl Frame {
@@ -184,6 +187,7 @@ impl Frame {
     }
 
     pub fn place_pin(&mut self, area: Area, image: &Image) {
+        self.preview.toolbar = None;
         put_image(
             self.source.data_mut(),
             self.bounds.width,
@@ -368,8 +372,34 @@ impl Frame {
         GdiFlush();
         let width = self.bounds.width;
         let source = self.source.data();
+        let dc = self.back.dc;
         let stage = self.back.data_mut();
         let preview = &mut self.preview;
+        let next = s.retained_toolbar();
+        let previous = std::mem::replace(&mut preview.toolbar, next);
+        if let Some((old, new)) = previous.zip(next).filter(|(old, new)| {
+            old.layout == new.layout
+                && old.revision == new.revision
+                && old.focus == new.focus
+                && preview.area == area
+                && (old.hint == new.hint || preview.lenses.hint.is_some())
+        }) {
+            let mut canvas = Palette::new(stage, width, self.bounds.height);
+            if old.hint != new.hint {
+                // Swap the complete text and its pristine backing, including
+                // the original alpha. Full redraws discard both together.
+                let (r, saved) = preview.lenses.hint.as_mut().unwrap();
+                canvas.swap_hint(*r, saved);
+            }
+            canvas.lenses = Some(&mut preview.lenses);
+            canvas.glyphs = Some(&mut preview.glyphs);
+            s.repaint_toolbar(&mut canvas, old.hover);
+            // Keep the complete previous footprint for the next full paint.
+            return Ok(preview
+                .fonts
+                .finish(dc, canvas.into_labels(), &s.options.lang)
+                .regions());
+        }
         let revision = self.layer.as_ref().map(|l| l.revision);
         let stroke = self.layer.as_ref().and_then(|l| l.stroke);
         let playing = s.playing_frame();
@@ -421,19 +451,15 @@ impl Frame {
         }
         preview.lenses.begin();
         let mut palette = Palette::new(stage, width, self.bounds.height);
+        palette.retain_hint = next.is_some_and(|n| n.hint);
         palette.lenses = Some(&mut preview.lenses);
+        palette.glyphs = Some(&mut preview.glyphs);
         s.draw(&mut palette, |p| {
             visible_pixel(source, self.bounds, self.layer.as_ref(), p)
         });
-        let Palette {
-            labels, mut damage, ..
-        } = palette;
-        let dc = self.back.dc;
-        SetBkMode(dc, TRANSPARENT as i32);
-        for label in labels {
-            damage.add(label.area);
-            draw_label(dc, label, &s.options.lang);
-        }
+        let damage = preview
+            .fonts
+            .finish(dc, palette.into_labels(), &s.options.lang);
         for r in damage.regions() {
             changed.add(r);
         }
@@ -464,7 +490,9 @@ impl Frame {
             return Err("无法显示截图。".into());
         }
         ValidateRect(hwnd, null_mut());
-        self.preview.lenses.pending = gpu::Device::prepare();
+        if s.options.glass {
+            self.preview.lenses.pending = gpu::Device::prepare();
+        }
         Ok(())
     }
 
@@ -502,52 +530,33 @@ impl Frame {
                 Err("截图预览绘制失败。".into())
             };
         }
-        let had_device = self.preview.lenses.device.is_some();
-        let result = self.render(s).and_then(|mut changed| {
-            if let Some(device) = self.preview.lenses.device.as_mut() {
-                GdiFlush();
-                let area = self.preview.area;
-                let masked = self.preview.revision.is_some() || self.preview.playing;
-                let view = gpu::Preview {
-                    bounds: self.bounds,
-                    bare: area.filter(|_| !masked),
-                    flattened: area.filter(|_| masked),
-                    source: &self.source,
-                    shade: &self.shade,
-                    back: &self.back,
-                    changed: &changed,
-                    ui: &self.preview.ui.as_ref().unwrap().regions(),
-                };
-                if device.present(hwnd, view).is_ok() {
-                    return Ok(());
-                }
-                self.preview.lenses.device = None;
-                changed = vec![self.bounds];
-            } else if had_device {
-                // A lost device during the lens pass invalidates the
-                // previously presented surface, not just the panel.
-                changed = vec![self.bounds];
-            }
-            for r in changed {
-                if BitBlt(
-                    dc,
-                    r.x,
-                    r.y,
-                    r.width,
-                    r.height,
-                    self.back.dc,
-                    r.x,
-                    r.y,
-                    SRCCOPY,
-                ) == 0
-                {
-                    return Err("截图预览绘制失败。".into());
-                }
-            }
-            Ok(())
-        });
+        let result = self
+            .render(s)
+            .and_then(|changed| self.present(dc, &changed));
         EndPaint(hwnd, &ps);
         result
+    }
+
+    // One retained, composited DIB drives first paint, exposure and updates.
+    // The GPU now receives only bounded lens inputs, never a second desktop.
+    unsafe fn present(&self, dc: HDC, changed: &[Area]) -> Result<(), String> {
+        for r in changed {
+            if BitBlt(
+                dc,
+                r.x,
+                r.y,
+                r.width,
+                r.height,
+                self.back.dc,
+                r.x,
+                r.y,
+                SRCCOPY,
+            ) == 0
+            {
+                return Err("截图预览绘制失败。".into());
+            }
+        }
+        Ok(())
     }
 }
 
@@ -601,42 +610,124 @@ fn color(rgb: u32) -> COLORREF {
     rgb.swap_bytes() >> 8
 }
 
+#[derive(Default)]
+struct Fonts {
+    faces: Vec<Face>,
+}
+struct Face {
+    family: *const u16,
+    size: i32,
+    font: HFONT,
+}
+impl Drop for Face {
+    fn drop(&mut self) {
+        unsafe {
+            DeleteObject(self.font);
+        }
+    }
+}
+
+#[cfg(test)]
 unsafe fn draw_label(dc: HDC, label: Label, language: &str) {
-    let face = match language {
-        "zh" => w!("Microsoft YaHei UI"),
-        "ja" => w!("Yu Gothic UI"),
-        "ko" => w!("Malgun Gothic"),
-        _ => w!("Segoe UI"),
-    };
-    let font = CreateFontW(
-        -label.size,
-        0,
-        0,
-        0,
-        FW_SEMIBOLD as i32,
-        0,
-        0,
-        0,
-        DEFAULT_CHARSET as u32,
-        OUT_DEFAULT_PRECIS as u32,
-        CLIP_DEFAULT_PRECIS as u32,
-        CLEARTYPE_QUALITY as u32,
-        DEFAULT_PITCH as u32,
-        face,
-    );
-    let old = SelectObject(dc, font);
-    let text = label.text.encode_utf16().collect::<Vec<_>>();
-    SetTextColor(dc, color(label.color));
-    let alignment = if label.left { DT_LEFT } else { DT_CENTER };
-    DrawTextW(
-        dc,
-        text.as_ptr(),
-        text.len() as i32,
-        &mut label.area.rect(),
-        alignment | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
-    );
-    SelectObject(dc, old);
-    DeleteObject(font);
+    Fonts::default().draw(dc, label, language);
+}
+
+impl Fonts {
+    unsafe fn finish(
+        &mut self,
+        dc: HDC,
+        (labels, mut damage): (Vec<Label>, Damage),
+        language: &str,
+    ) -> Damage {
+        if !labels.is_empty() {
+            SetBkMode(dc, TRANSPARENT as i32);
+            for label in labels {
+                damage.add(label.area);
+                self.draw(dc, label, language);
+            }
+        }
+        damage
+    }
+
+    unsafe fn draw(&mut self, dc: HDC, label: Label, language: &str) {
+        let face = match language {
+            "zh" => w!("Microsoft YaHei UI"),
+            "ja" => w!("Yu Gothic UI"),
+            "ko" => w!("Malgun Gothic"),
+            _ => w!("Segoe UI"),
+        };
+        let font = if let Some(f) = self
+            .faces
+            .iter()
+            .find(|f| f.family == face && f.size == label.size)
+        {
+            f.font
+        } else {
+            let font = CreateFontW(
+                -label.size,
+                0,
+                0,
+                0,
+                FW_SEMIBOLD as i32,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                OUT_DEFAULT_PRECIS as u32,
+                CLIP_DEFAULT_PRECIS as u32,
+                CLEARTYPE_QUALITY as u32,
+                DEFAULT_PITCH as u32,
+                face,
+            );
+            if !font.is_null() {
+                self.faces.push(Face {
+                    family: face,
+                    size: label.size,
+                    font,
+                });
+            }
+            font
+        };
+        let old = SelectObject(dc, font);
+        let text = label.text.encode_utf16().collect::<Vec<_>>();
+        SetTextColor(dc, color(label.color));
+        // Dimensions and magnifier values change on every input. When they
+        // fit, skip paragraph layout but preserve GDI clipping and ClearType.
+        let r = label.area;
+        let mut size = SIZE::default();
+        let len = text.len() as i32;
+        let compact = !label.left
+            && label.text.bytes().any(|b| b.is_ascii_digit())
+            && label
+                .text
+                .chars()
+                .all(|c| matches!(c, ' '..='~' | '×' | '°' | '·'))
+            && GetTextExtentPoint32W(dc, text.as_ptr(), len, &mut size) != 0
+            && size.cx <= r.width
+            && size.cy <= r.height;
+        if compact {
+            ExtTextOutW(
+                dc,
+                r.x + (r.width - size.cx) / 2,
+                r.y + (r.height - size.cy) / 2,
+                ETO_CLIPPED,
+                &r.rect(),
+                text.as_ptr(),
+                len as u32,
+                std::ptr::null(),
+            );
+        } else {
+            let alignment = if label.left { DT_LEFT } else { DT_CENTER };
+            DrawTextW(
+                dc,
+                text.as_ptr(),
+                len,
+                &mut label.area.rect(),
+                alignment | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
+            );
+        }
+        SelectObject(dc, old);
+    }
 }
 
 #[cfg(test)]

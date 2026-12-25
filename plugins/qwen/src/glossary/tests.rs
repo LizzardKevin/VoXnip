@@ -91,3 +91,13 @@ fn actual_model_request_is_narrow_and_carries_only_relevant_hints() {
         });
     assert_eq!(result.unwrap_err(), "offline");
 }
+
+#[test]
+fn enabled_dictionary_requires_the_named_object_but_allows_repetition_to_be_cut() {
+    let words = Presets::default();
+    assert!(words.retains_chinese_terms("看到输入框了，把输入框向右移。", "输入框右移。"));
+    assert!(!words.retains_chinese_terms("看到输入框了，把输入框向右移。", "右移。"));
+    let disabled: Presets =
+        serde_json::from_value(serde_json::json!({"termsFrontend":false})).unwrap();
+    assert!(disabled.retains_chinese_terms("输入框右移。", "右移。"));
+}

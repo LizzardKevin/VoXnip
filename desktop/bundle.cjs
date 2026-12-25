@@ -2,17 +2,12 @@
 const fs = require('node:fs'),
   path = require('node:path')
 const { createRequire } = require('node:module')
-const { execFileSync } = require('node:child_process')
 const ui = path.resolve(__dirname, '../prototype'),
   out = path.join(__dirname, 'dist'),
   web = path.join(out, 'web')
 const requireUI = createRequire(path.join(ui, 'package.json'))
 const read = (p) => fs.readFileSync(path.join(ui, p), 'utf8')
-const css = execFileSync(
-  process.execPath,
-  ['node_modules/@tailwindcss/cli/dist/index.mjs', '-i', 'kit.css', '--minify'],
-  { cwd: ui, encoding: 'utf8' }
-)
+const esbuild = requireUI('esbuild')
 fs.mkdirSync(web, { recursive: true })
 const logo = fs.readFileSync(path.join(__dirname, 'wordmark.svg'), 'utf8').trim()
 const lucide = requireUI('lucide')
@@ -23,7 +18,7 @@ const names =
     ' '
   )
 names.push('Play', 'Sparkles', 'ShieldUser', 'ShieldCheck', 'MousePointer2', 'Circle')
-names.push('History', 'Trash2', 'Images')
+names.push('History', 'Trash2', 'Images','Table2','ArrowUp','ArrowDown','ArrowLeft')
 names.push('Puzzle', 'Download', 'Minimize2', 'RefreshCw', 'Search')
 names.push('Polyline', 'CircleText', 'CircleVoice', 'CountText')
 names.push('QrCode', 'GalleryVerticalEnd', 'Clapperboard', 'AudioLines', 'Mic', 'BookOpen', 'FileDown', 'CountVoice', 'Volume2')
@@ -32,8 +27,11 @@ names.push(
     ' '
   )
 )
+const versions = Object.fromEntries(Object.keys(require('./official-plugins.json')).map(id => [
+  id,require('../plugins/'+id+'/plugin.json').version,
+]))
 const icons = Object.fromEntries(names.map((name) => [name, settingsIcon(name)]))
-requireUI('esbuild').buildSync({
+esbuild.buildSync({
   entryPoints: [path.join(__dirname, 'interface.jsx')],
   outfile: path.join(web, 'interface.js'),
   bundle: true,
@@ -42,31 +40,33 @@ requireUI('esbuild').buildSync({
   format: 'iife',
   jsx: 'automatic',
   target: 'es2022',
+  charset: 'utf8',
   minify: true,
   nodePaths: [path.join(ui, 'node_modules')],
-  define: { 'process.env.NODE_ENV': '"production"', ICONS: JSON.stringify(icons) },
+  define: { 'process.env.NODE_ENV': '"production"', ICONS: JSON.stringify(icons), MARKET_VERSIONS: JSON.stringify(versions) },
 })
 const notices = [
   'vendor/liquid-glass',
-  ...['react', 'react-dom', 'scheduler', 'tailwindcss', '@ui-sdk/core', '@ui-sdk/react', 'lucide'].map(
+  ...['react', 'react-dom', 'scheduler', 'lucide'].map(
     (p) => 'node_modules/' + p
   ),
 ]
   .map((dir) => dir + '\n' + read(dir + '/LICENSE'))
   .join('\n')
 fs.writeFileSync(path.join(out, 'UI-LICENSES.txt'), notices)
-fs.writeFileSync(
-  path.join(web, 'interface.css'),
-  [
-    read('design.css'),
-    css,
-    read('settings.css'),
-    fs.readFileSync(path.join(__dirname, 'settings/quick-tools.css'), 'utf8'),
-    fs.readFileSync(path.join(__dirname, 'desktop.css'), 'utf8'),
-    fs.readFileSync(path.join(__dirname, 'settings/history.css'), 'utf8'),
-    fs.readFileSync(path.join(__dirname, 'settings/color-picker.css'), 'utf8'),
-  ].join('\n')
-)
+// Share the settings styles, without the frozen prototype's editor or the
+// Tailwind utilities for its canvas controls.
+const css = [
+  'settings/base.css',
+  '../prototype/settings.css',
+  'settings/quick-tools.css',
+  'desktop.css',
+  'settings/lenses.css',
+  'settings/history.css',
+  'settings/color-picker.css',
+].map((name) => fs.readFileSync(path.join(__dirname, name), 'utf8')).join('\n')
+const styles = esbuild.transformSync(css, { loader: 'css', charset: 'utf8', minify: true })
+fs.writeFileSync(path.join(web, 'interface.css'), styles.code)
 fs.copyFileSync(path.join(__dirname, 'preview.webp'), path.join(web, 'preview.webp'))
 fs.writeFileSync(
   path.join(web, 'index.html'),

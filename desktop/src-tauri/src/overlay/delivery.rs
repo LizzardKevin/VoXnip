@@ -101,16 +101,18 @@ impl Job {
         image: Rendered,
         dictionary: Vec<String>,
         pair: Option<crate::plugins::LanguagePair>,
+        language: &str,
     ) -> Result<Self, String> {
+        let language = language.to_owned();
         Self::start(move |cancel| {
             let png = image.png()?;
             if cancel.load(Ordering::Acquire) {
                 return Err("cancelled".into());
             }
-            if matches!(kind, Kind::Translate | Kind::Redact | Kind::Selection) {
+            if kind.selection_action() {
                 return plugins::image::process(
                     kind,
-                    plugins::image::SelectionInput::Pixels(&png),
+                    plugins::image::SelectionInput::Pixels(&png, &language),
                     [image.width, image.height],
                     cancel,
                     &dictionary,
